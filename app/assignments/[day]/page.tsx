@@ -15,8 +15,8 @@ export function generateMetadata({ params }: { params: { day: string } }): Metad
   const seg = decodeURIComponent(params.day);
   if (!isPhaseDayKey(seg)) return {};
   const label = PHASE_DAYS.find(d => d.key === seg)!.label;
-  const title = `${label} Assignments — BT/Hyjal`;
-  const description = `Rising Sun raid assignments for ${label} — Black Temple & Mount Hyjal: groups, buffs, tanks, and every boss.`;
+  const title = `${label} Assignments`;
+  const description = `Rising Sun raid assignments for ${label}: groups, buffs, and tanks.`;
   return { title, description, openGraph: { title, description } };
 }
 

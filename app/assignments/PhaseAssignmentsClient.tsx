@@ -10,14 +10,10 @@ import {
   emptyPhaseData,
   hydratePhaseData,
   parseRaidHelperExport,
-  PHASE_BOSSES,
   PHASE_DAYS,
-  PHASE_RAIDS,
   phaseDaySlug,
   type ParsedImport,
   type PhaseAssignmentData,
-  type PhaseBossSheet,
-  type PhaseBossSlug,
   type PhaseDayKey,
 } from "@/lib/raid-helper";
 import { PageHeader } from "@/app/components/ui/PageHeader";
@@ -28,8 +24,6 @@ import { GroupSetup } from "./GroupSetup";
 import { BuffsCard } from "./BuffsCard";
 import { TankHealersCard } from "./TankHealersCard";
 import { RosterSidebar } from "./RosterSidebar";
-import { SectionNav, type SectionNavGroup } from "./SectionNav";
-import { PhaseBossCard } from "./PhaseBossCard";
 import { SaveIndicator, ViewModeToggle, type SavingState } from "./SheetChrome";
 import { HighlightProvider, useHighlight } from "./HighlightContext";
 import { ViewModeProvider, EditOnly } from "./ViewModeContext";
@@ -150,23 +144,6 @@ export default function PhaseAssignmentsClient({
   const charsById = useMemo(() => new Map(characters.map(c => [c.id, c])), [characters]);
   const rosterIds = useMemo(() => characters.map(c => c.id), [characters]);
 
-  const navGroups: SectionNavGroup[] = useMemo(() => [
-    {
-      items: [
-        { id: "buffs", label: "Buffs" },
-        { id: "tank-heal", label: "Tank / Heal" },
-      ],
-    },
-    ...PHASE_RAIDS.map(r => ({
-      heading: r.name,
-      items: PHASE_BOSSES.filter(b => b.raidShort === r.short).map(b => ({
-        id: `boss-${b.slug}`,
-        label: b.name,
-        icon: b.icon,
-      })),
-    })),
-  ], []);
-
   const dayMeta = PHASE_DAYS.find(d => d.key === day)!;
 
   function handleImport(targetDay: PhaseDayKey, parsed: ParsedImport) {
@@ -174,20 +151,16 @@ export default function PhaseAssignmentsClient({
     setImportOpen(false);
     if (targetDay !== day) switchDay(targetDay);
     const label = PHASE_DAYS.find(d => d.key === targetDay)!.label;
-    toast.success(`${label}: imported ${parsed.members.length} raiders — buffs, tanks, and boss assignments set.`);
+    toast.success(`${label}: imported ${parsed.members.length} raiders — buffs and tanks set.`);
   }
 
   function resetDay() {
     const count = data.members.length;
     if (!confirm(
-      `Reset ${dayMeta.label}? This clears its roster${count ? ` (${count} raiders)` : ""}, buffs, and every boss assignment for that day. The other days are untouched. This can't be undone.`,
+      `Reset ${dayMeta.label}? This clears its roster${count ? ` (${count} raiders)` : ""}, buffs, and tank assignments for that day. The other days are untouched. This can't be undone.`,
     )) return;
     setData(emptyPhaseData());
     toast.success(`${dayMeta.label} reset.`);
-  }
-
-  function setBossSheet(slug: PhaseBossSlug, sheet: PhaseBossSheet) {
-    setData({ ...data, bossSheets: { ...data.bossSheets, [slug]: sheet } });
   }
 
   const importedStamp = data.importedAt
@@ -210,7 +183,7 @@ export default function PhaseAssignmentsClient({
             <PageHeader
               eyebrow="Raid"
               title="Assignments"
-              subtitle="Black Temple & Mount Hyjal — one roster per raid night, imported straight from the Raid-Helper comp. Find your night, your group, and your jobs."
+              subtitle="One roster per raid night, imported straight from the Raid-Helper comp. Find your night, your group, your buffs, and your tank assignments."
             />
 
             {/* Day switcher + view controls */}
@@ -280,7 +253,7 @@ export default function PhaseAssignmentsClient({
                   {/* LEFT rail — group setup (from the Discord comp) + role tallies */}
                   <aside className="col-span-12 lg:col-span-2">
                     {/* Sticks under the site header on desktop so the
-                        groups follow the reader down the boss list; the
+                        groups stay in view while scrolling; the
                         roster starts collapsed to keep the stack short. */}
                     <div className="space-y-3 lg:sticky lg:top-[4.5rem]">
                       <div className="flex justify-end lg:justify-start">
@@ -297,8 +270,8 @@ export default function PhaseAssignmentsClient({
                     </div>
                   </aside>
 
-                  {/* CENTER — buffs + tank/heal + boss cards */}
-                  <section className="col-span-12 lg:col-span-8 space-y-4 min-w-0">
+                  {/* MAIN — buffs + tank/heal */}
+                  <section className="col-span-12 lg:col-span-10 space-y-4 min-w-0">
                     <BuffsCard
                       data={data}
                       setData={d => setData(d as PhaseAssignmentData)}
@@ -317,32 +290,7 @@ export default function PhaseAssignmentsClient({
                       charsById={charsById}
                     />
 
-                    {PHASE_RAIDS.map(raid => (
-                      <div key={raid.short} className="space-y-3">
-                        <div
-                          className="font-display text-3xl text-amber-200 border-b border-slate-700 pb-2 mt-2"
-                          style={{ letterSpacing: "0.03em" }}
-                        >
-                          {raid.name}
-                        </div>
-                        {PHASE_BOSSES.filter(b => b.raidShort === raid.short).map(b => (
-                          <PhaseBossCard
-                            key={b.slug}
-                            boss={b}
-                            sheet={data.bossSheets[b.slug] ?? { sections: [] }}
-                            onChange={sheet => setBossSheet(b.slug, sheet)}
-                            characters={characters}
-                            charsById={charsById}
-                          />
-                        ))}
-                      </div>
-                    ))}
                   </section>
-
-                  {/* RIGHT rail — jump nav */}
-                  <aside className="col-span-12 lg:col-span-2">
-                    <SectionNav groups={navGroups} />
-                  </aside>
                 </div>
               )}
             </HighlightProvider>
@@ -529,8 +477,7 @@ function ImportModal({
               <p className="mt-1 text-xs text-neutral-500 max-w-md">
                 Raid-Helper → your comp → Export → JSON. Groups come across exactly as set
                 in Discord, and the whole sheet assigns itself: buffs, tanks &amp; tank
-                healers, and every boss box (MT/OT, Misdirects, Blood Boil groups, healer
-                positions…). Adjust anything after.
+                healers. Adjust anything after.
               </p>
             </div>
             <button type="button" onClick={onClose} className="text-neutral-500 hover:text-neutral-200 p-1 -m-1" aria-label="Close">
@@ -588,7 +535,7 @@ function ImportModal({
             {existingCount > 0 && parsed.ok && (
               <p className="text-[11px] text-amber-300/90">
                 {targetMeta.label} already has {existingCount} raiders — importing WIPES that night's
-                entire sheet (roster, buffs, tank rows, boss assignments, notes) and rebuilds it fresh
+                entire sheet (roster, buffs, tank rows, notes) and rebuilds it fresh
                 from this paste. Other nights are untouched.
               </p>
             )}
