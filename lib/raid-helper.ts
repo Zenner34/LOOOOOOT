@@ -832,6 +832,21 @@ function sanitizeSections(v: unknown): AssignSection[] {
   return Array.isArray(v) ? v.map(sanitizeSection).filter((s): s is AssignSection => s !== null) : [];
 }
 
+/**
+ * Repair UTF-8 text that was decoded as Latin-1 somewhere upstream
+ * ("SÃ©rgo" → "Sérgo"). Only touches strings that look double-encoded
+ * and decode cleanly; anything else is returned unchanged.
+ */
+export function fixMojibake(s: string): string {
+  if (!/[\u00c2-\u00f4][\u0080-\u00bf]/.test(s) || /[^\u0000-\u00ff]/.test(s)) return s;
+  try {
+    const bytes = Uint8Array.from(s, ch => ch.charCodeAt(0));
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    return s;
+  }
+}
+
 function sanitizeMember(m: unknown): PhaseMember | null {
   if (!m || typeof m !== "object") return null;
   const o = m as Record<string, unknown>;
@@ -839,7 +854,7 @@ function sanitizeMember(m: unknown): PhaseMember | null {
   const role = o.role === "tank" || o.role === "heal" || o.role === "dps" ? o.role : "dps";
   return {
     id: o.id,
-    name: o.name,
+    name: fixMojibake(o.name),
     className: typeof o.className === "string" ? o.className : "",
     spec: typeof o.spec === "string" ? o.spec : "",
     role,
@@ -1059,7 +1074,7 @@ export function parseRaidHelperExport(text: string): ParsedImport {
   let skippedNonPlayers = 0;
 
   for (const rawSlot of slots as RhSlot[]) {
-    const name = typeof rawSlot?.name === "string" ? rawSlot.name.trim() : "";
+    const name = typeof rawSlot?.name === "string" ? fixMojibake(rawSlot.name.trim()) : "";
     const specName = typeof rawSlot?.specName === "string" ? rawSlot.specName.trim() : "";
     const className = typeof rawSlot?.className === "string" ? rawSlot.className.trim() : "";
     if (!name) continue;

@@ -76,7 +76,7 @@ export function RaidBuffsCard({
           aria-expanded={open}
         >
           <Shield size={17} className="flex-shrink-0 text-[var(--rs-gold)]" aria-hidden />
-          <h2 id="buffs-title" className="rs-title truncate">Buffs, debuffs &amp; cooldowns</h2>
+          <h2 id="buffs-title" className="rs-title">Buffs, debuffs &amp; cooldowns</h2>
           <Progress done={filledSlots} total={totalSlots} />
         </button>
         <EditOnly>
@@ -101,7 +101,7 @@ export function RaidBuffsCard({
       </div>
 
       {open && (
-        <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2 min-[1400px]:grid-cols-3">
+        <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2 min-[1400px]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.35fr)]">
           {columns.map(col => (
             <BuffColumn
               key={col.key}
@@ -220,10 +220,10 @@ function BuffRowItem({
   const paired = !!row.target;
   return (
     <li
-      className={`grid items-center gap-2 px-2 py-1.5 ${
+      className={`grid items-center gap-2 px-1 py-1.5 sm:px-2 ${
         paired
-          ? "grid-cols-[22px_minmax(5rem,1fr)_minmax(0,7.25rem)_10px_minmax(0,7.25rem)]"
-          : "grid-cols-[22px_minmax(0,1fr)_minmax(0,6.5rem)] sm:grid-cols-[22px_minmax(0,1fr)_minmax(0,8.5rem)]"
+          ? "grid-cols-[22px_minmax(0,1fr)] sm:grid-cols-[22px_5.75rem_minmax(0,1fr)_10px_minmax(0,1fr)]"
+          : "grid-cols-[22px_minmax(0,1fr)_minmax(0,9.25rem)] sm:grid-cols-[22px_minmax(0,1fr)_minmax(0,9.5rem)]"
       }`}
     >
       <img
@@ -236,7 +236,7 @@ function BuffRowItem({
         onError={e => { (e.currentTarget as HTMLImageElement).style.visibility = "hidden"; }}
       />
       <span className="flex min-w-0 items-center gap-1.5">
-        <span className="truncate text-[13px] text-[var(--rs-text)]" title={row.name}>{row.name}</span>
+        <span className="text-[13px] leading-tight text-[var(--rs-text)]" title={row.name}>{row.name}</span>
         {!caster && nobodyEligible && !readOnly && (
           <Tooltip content={`No ${providerClass} on this raid's roster`} side="top">
             <span className="flex-shrink-0 text-amber-400/80" aria-label={`No ${providerClass} on roster`}>
@@ -245,6 +245,8 @@ function BuffRowItem({
           </Tooltip>
         )}
       </span>
+      {/* Phones: caster → target drops to its own line under the spell. */}
+      <div className={paired ? "col-span-2 grid grid-cols-[minmax(0,1fr)_8px_minmax(0,1fr)] items-center gap-1 sm:contents" : "contents"}>
       <Slot
         character={caster}
         eligibility={row.caster}
@@ -268,6 +270,7 @@ function BuffRowItem({
           />
         </>
       )}
+      </div>
     </li>
   );
 }

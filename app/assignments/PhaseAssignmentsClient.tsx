@@ -319,39 +319,34 @@ export default function PhaseAssignmentsClient({
               {data.members.length === 0 ? (
                 <EmptyRoster admin={admin} onImport={() => setModal("import")} />
               ) : (
-                <div className="grid grid-cols-1 gap-4 lg:grid-cols-[19rem_minmax(0,1fr)]">
-                  {/* Groups rail */}
-                  <aside className="min-w-0">
-                    <div className="space-y-3 lg:sticky lg:top-[4.5rem]">
-                      <MemberSpotlightPicker characters={characters} />
-                      <LiveGroupSetup
-                        data={data}
-                        setData={d => setData(d as PhaseAssignmentData)}
-                        characters={characters}
-                        charsById={charsById}
-                        groupCount={groupCount}
-                        title="Groups"
-                      />
-                      <LiveRosterSidebar teamRosterChars={characters} raidSize={meta.size} />
-                    </div>
-                  </aside>
-
-                  <div className="min-w-0 space-y-4">
-                    <RaidBuffsCard
-                      picks={data.raidBuffs}
-                      onChange={raidBuffs => setData({ ...data, raidBuffs })}
-                      characters={characters}
-                      charsById={charsById}
-                    />
-                    <LiveTankHealersCard
-                      data={data}
-                      setData={d => setData(d as PhaseAssignmentData)}
-                      characters={characters}
-                      teamRosterIds={rosterIds}
-                      teamRosterChars={characters}
-                      charsById={charsById}
-                    />
-                  </div>
+                <div className="space-y-4">
+                  {/* Full-width stack: groups, then buffs, then tanks —
+                      every section reads left to right with room for
+                      whole names. */}
+                  <LiveGroupSetup
+                    data={data}
+                    setData={d => setData(d as PhaseAssignmentData)}
+                    characters={characters}
+                    charsById={charsById}
+                    groupCount={groupCount}
+                    title="Groups"
+                    actions={<MemberSpotlightPicker characters={characters} />}
+                  />
+                  <RaidBuffsCard
+                    picks={data.raidBuffs}
+                    onChange={raidBuffs => setData({ ...data, raidBuffs })}
+                    characters={characters}
+                    charsById={charsById}
+                  />
+                  <LiveTankHealersCard
+                    data={data}
+                    setData={d => setData(d as PhaseAssignmentData)}
+                    characters={characters}
+                    teamRosterIds={rosterIds}
+                    teamRosterChars={characters}
+                    charsById={charsById}
+                  />
+                  <LiveRosterSidebar teamRosterChars={characters} raidSize={meta.size} />
                 </div>
               )}
             </HighlightProvider>
@@ -1052,7 +1047,7 @@ function MemberSpotlightPicker({ characters }: { characters: AssignableCharacter
           ref={popoverRef}
           role="dialog"
           aria-label="Pick a raider to highlight"
-          className="absolute z-40 mt-1 top-full left-0 lg:left-auto lg:right-0 w-64 rounded-xl border border-white/10 bg-[var(--surface-2)] shadow-2xl animate-fade-in overflow-hidden"
+          className="absolute z-40 mt-1 top-full right-0 w-64 rounded-xl border border-white/10 bg-[var(--surface-2)] shadow-2xl animate-fade-in overflow-hidden"
         >
           <div className="relative p-2 border-b border-white/5">
             <Search size={12} className="absolute left-4 top-1/2 -translate-y-1/2 text-neutral-500 pointer-events-none" aria-hidden />
