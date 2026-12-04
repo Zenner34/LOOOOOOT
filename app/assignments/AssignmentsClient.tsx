@@ -263,7 +263,7 @@ function AssignmentsBody({
       <PageHeader
         eyebrow="Admin · Archive"
         title="Assignments — SSC / TK"
-        subtitle="The previous phase's team sheets, kept for reference. The live Black Temple / Hyjal sheet is on the public Assignments page."
+        subtitle="The previous phase's team sheets, kept for reference. The live sheet is on the public Assignments page."
       />
 
       {/* Top bar: team tabs + create button */}

@@ -18,7 +18,7 @@ export type RosterEdits = {
  *    Tool last held);
  *  - hand-add a sub who wasn't in the comp (any name + spec);
  *  - remove a leaver so every slot and ordinal reflows without them.
- * Saving recomputes tanks, buffs, and every boss assignment.
+ * Saving recomputes tanks and buffs.
  */
 export function RosterSpecsModal({
   members,
@@ -93,7 +93,7 @@ export function RosterSpecsModal({
               <div className="font-semibold">Edit this night&rsquo;s roster</div>
               <p className="mt-1 max-w-sm text-xs text-neutral-500">
                 Fix specs, add a sub, or drop a leaver — {dayLabel} only, the other nights keep
-                their own rosters. Saving recomputes tanks, buffs, and every boss assignment.
+                their own rosters. Saving recomputes tanks and buffs.
               </p>
             </div>
             <button type="button" onClick={onClose} className="-m-1 p-1 text-neutral-500 hover:text-neutral-200" aria-label="Close">

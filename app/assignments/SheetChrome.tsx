@@ -4,7 +4,7 @@ import { useViewMode } from "./ViewModeContext";
 
 /**
  * Small top-bar widgets shared by the archived SSC/TK sheet and the
- * BT/Hyjal phase sheet.
+ * live raid-night sheet.
  */
 
 export type SavingState = "idle" | "saving" | "saved" | "error";

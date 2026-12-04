@@ -39,7 +39,7 @@ export function HighlightProvider({
   storageKey = STORAGE_KEY,
 }: {
   children: ReactNode;
-  /** Override so sheets with different id-spaces (the BT/Hyjal member
+  /** Override so sheets with different id-spaces (the live-sheet member
    *  sheet vs the old character-based sheet) don't share locks. */
   storageKey?: string;
 }) {

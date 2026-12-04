@@ -7,7 +7,7 @@ import { CharacterPicker } from "./CharacterPicker";
 
 /**
  * The Group Setup panel — Groups 1-5 × 5 slots, spreadsheet style.
- * Shared by the archived SSC/TK sheet and the BT/Hyjal phase sheet;
+ * Shared by the archived SSC/TK sheet and the live raid-night sheet;
  * both store groups as Record<"1".."5", number[]> so only the `data`
  * blob's other fields differ. Pass `title` to relabel the header.
  */

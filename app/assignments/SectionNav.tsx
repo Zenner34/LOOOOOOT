@@ -16,7 +16,7 @@ type Link = { id: string; label: string; icon?: string };
 export type SectionNavGroup = { heading?: string; items: Link[] };
 
 /** Default target list — the archived SSC/TK sheet's sections. The
- *  BT/Hyjal page passes its own `groups` instead. */
+ *  live sheet passes its own `groups` instead. */
 function defaultGroups(): SectionNavGroup[] {
   return [
     {

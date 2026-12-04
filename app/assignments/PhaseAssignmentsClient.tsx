@@ -30,7 +30,7 @@ import { ViewModeProvider, EditOnly } from "./ViewModeContext";
 import { CLASS_COLOR } from "@/lib/specs";
 
 /**
- * The live BT/Hyjal assignment sheets — one independent sheet per raid
+ * The live assignment sheets — one independent sheet per raid
  * night (Tue / Thu / Sun). Standalone: each day's roster comes from a
  * pasted Raid-Helper composition export, not the Character table.
  * Importing or resetting one day never touches the others; each day

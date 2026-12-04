@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 
 // Each raid night owns its URL (/assignments/tuesday|thursday|sunday),
 // so shared links preview and open the right night. Anything else in
-// this segment is a pre-BT/Hyjal team-slug bookmark: admins go to the
+// this segment is a legacy team-slug bookmark: admins go to the
 // archived sheet, everyone else to the live one.
 export function generateMetadata({ params }: { params: { day: string } }): Metadata {
   const seg = decodeURIComponent(params.day);
