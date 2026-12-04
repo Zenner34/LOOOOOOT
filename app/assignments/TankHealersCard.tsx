@@ -76,17 +76,23 @@ export function TankHealersCard({
   }, [tankIdsKey]);
 
   return (
-    <div
+    <section
       id="tank-heal"
+      aria-labelledby="tank-heal-title"
       className="sheet-panel scroll-mt-20"
     >
-      <div
-        className="navy-head mb-2"
-      >
-        Tanks &amp; Tank Healers (Based on Roster)
+      <div className="mb-3 flex items-baseline justify-between gap-3">
+        <h2 id="tank-heal-title" className="navy-head">Tanks &amp; healers</h2>
+        <span className="text-[12px] text-[var(--rs-muted)]">One row per raid marker</span>
       </div>
 
-      <div className="flex flex-col gap-[3px]">
+      <div className={ROW_GRID + " px-1 pb-1.5 text-[12px] text-[var(--rs-faint)]"} aria-hidden>
+        <span />
+        <span>Tank</span>
+        <span>Healer</span>
+        <span>Healer</span>
+      </div>
+      <div className="flex flex-col gap-1.5">
         {rows.map(row => (
           <TankRow
             key={row.id}
@@ -98,9 +104,11 @@ export function TankHealersCard({
           />
         ))}
       </div>
-    </div>
+    </section>
   );
 }
+
+const ROW_GRID = "grid grid-cols-[30px_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)] items-center gap-2";
 
 /* ──────────────────────────────────────────────────────────────────── */
 
@@ -123,15 +131,22 @@ function TankRow({
   while (healerChars.length < HEALER_SLOTS) healerChars.push(null);
 
   return (
-    <div className="grid grid-cols-[28px_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)] gap-px items-stretch">
-      {/* Marker icon — Unicode glyph in raid-marker colour */}
+    <div className={`${ROW_GRID} rounded-xl px-1 py-0.5 transition hover:bg-white/[0.02]`}>
+      {/* Raid marker, in its in-game colour */}
       {(() => {
         const { glyph, color } = tankMarkerGlyph(row.marker);
         return (
           <div
-            className="flex items-center justify-center rounded-[4px] bg-white/[0.06] border border-white/[0.08] font-bold"
+            className="flex h-7 w-[30px] items-center justify-center rounded-lg border font-bold"
             title={tankMarkerLabel(row.marker)}
-            style={{ color, fontSize: 16, lineHeight: 1 }}
+            aria-label={tankMarkerLabel(row.marker)}
+            style={{
+              color,
+              fontSize: 15,
+              lineHeight: 1,
+              background: `color-mix(in srgb, ${color} 12%, transparent)`,
+              borderColor: `color-mix(in srgb, ${color} 28%, transparent)`,
+            }}
           >
             {glyph}
           </div>

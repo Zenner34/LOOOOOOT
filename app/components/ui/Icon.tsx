@@ -35,6 +35,7 @@ export {
   Star,
   Swords,
   Trophy,
+  HeartPulse,
   TriangleAlert,
   Users,
   X,

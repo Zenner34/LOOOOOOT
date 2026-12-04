@@ -28,7 +28,6 @@ export type RaidBuffColumn = {
 const PRIEST: Eligibility = { classes: ["Priest"] };
 const DRUID: Eligibility = { classes: ["Druid"] };
 const PALADIN: Eligibility = { classes: ["Paladin"] };
-const MAGE: Eligibility = { classes: ["Mage"] };
 const WARLOCK: Eligibility = { classes: ["Warlock"] };
 const SHAMAN: Eligibility = { classes: ["Shaman"] };
 const WARRIOR: Eligibility = { classes: ["Warrior"] };
@@ -40,17 +39,13 @@ export const RAID_BUFF_COLUMNS: RaidBuffColumn[] = [
     key: "buffs",
     title: "Buffs",
     rows: [
-      { id: "fortitude",      name: "Power Word: Fortitude", icon: "spell_holy_wordfortitude",    caster: PRIEST },
-      { id: "divine-spirit",  name: "Divine Spirit",         icon: "spell_holy_divinespirit",     caster: PRIEST },
-      { id: "mark-wild",      name: "Mark of the Wild",      icon: "spell_nature_regeneration",   caster: DRUID },
-      { id: "thorns",         name: "Thorns",                icon: "spell_nature_thorns",         caster: DRUID },
       { id: "kings",          name: "Blessing of Kings",     icon: "spell_magic_magearmor",       caster: PALADIN },
       { id: "wisdom",         name: "Blessing of Wisdom",    icon: "spell_holy_sealofwisdom",     caster: PALADIN },
       { id: "might",          name: "Blessing of Might",     icon: "spell_holy_fistofjustice",    caster: PALADIN },
-      { id: "arcane-int",     name: "Arcane Intellect",      icon: "spell_holy_magicalsentry",    caster: MAGE },
       { id: "blood-pact",     name: "Blood Pact",            icon: "spell_shadow_bloodboil",      caster: WARLOCK },
       { id: "stoneskin",      name: "Stoneskin Totem",       icon: "spell_nature_stoneskintotem", caster: SHAMAN },
       { id: "inspiration",    name: "Inspiration",           icon: "inv_shield_06",               caster: PRIEST },
+      { id: "thorns",         name: "Thorns",                icon: "spell_nature_thorns",         caster: DRUID },
     ],
   },
   {

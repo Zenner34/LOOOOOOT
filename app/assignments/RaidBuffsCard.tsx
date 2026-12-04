@@ -12,7 +12,7 @@ import {
 } from "@/lib/raid-buffs";
 import { ArrowRight, ChevronDown, Shield, TriangleAlert } from "@/app/components/ui/Icon";
 import { Tooltip } from "@/app/components/ui/Tooltip";
-import { CharacterChip, type AssignableCharacter } from "./CharacterChip";
+import { CharacterChip, EmptySlot, type AssignableCharacter } from "./CharacterChip";
 import { CharacterPicker } from "./CharacterPicker";
 import { EditOnly, useViewMode } from "./ViewModeContext";
 
@@ -65,28 +65,24 @@ export function RaidBuffsCard({
   }
 
   return (
-    <div id="buffs" className="sheet-panel scroll-mt-20 !p-0 overflow-visible">
-      <div className="flex items-center gap-3 px-4 py-3">
+    <section id="buffs" aria-labelledby="buffs-title" className="sheet-panel scroll-mt-20">
+      <div className="flex items-center gap-3">
         <button
           type="button"
           onClick={() => setOpen(o => !o)}
-          className="flex flex-1 items-center gap-2.5 text-left min-w-0"
+          className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
           aria-expanded={open}
         >
-          <Shield size={18} className="text-amber-300 flex-shrink-0" aria-hidden />
-          <span className="text-lg font-semibold tracking-tight text-neutral-100 truncate">
-            Buffs, Debuffs &amp; Cooldowns
-          </span>
-          <span className="text-[11px] tabular-nums text-neutral-500 flex-shrink-0">
-            {filledSlots}/{totalSlots} assigned
-          </span>
+          <Shield size={17} className="flex-shrink-0 text-[var(--rs-gold)]" aria-hidden />
+          <h2 id="buffs-title" className="navy-head truncate">Buffs, debuffs &amp; cooldowns</h2>
+          <Progress done={filledSlots} total={totalSlots} />
         </button>
         <EditOnly>
           {filledSlots > 0 && (
             <button
               type="button"
               onClick={clearAll}
-              className="text-[11px] text-neutral-500 hover:text-rose-300 transition"
+              className="rounded-md px-2 py-1 text-[12px] text-[var(--rs-muted)] transition hover:bg-white/5 hover:text-rose-300"
             >
               Clear all
             </button>
@@ -95,15 +91,15 @@ export function RaidBuffsCard({
         <button
           type="button"
           onClick={() => setOpen(o => !o)}
-          className="text-neutral-400 hover:text-white transition p-1 -m-1"
-          aria-label={open ? "Collapse" : "Expand"}
+          className="rounded-md p-1 text-[var(--rs-muted)] transition hover:bg-white/5 hover:text-white"
+          aria-label={open ? "Collapse buffs, debuffs and cooldowns" : "Expand buffs, debuffs and cooldowns"}
         >
           <ChevronDown size={18} className={`transition-transform ${open ? "rotate-180" : ""}`} aria-hidden />
         </button>
       </div>
 
       {open && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 2xl:grid-cols-[1fr_1fr_1.35fr] gap-3 px-3 pb-3 items-start">
+        <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2 min-[1400px]:grid-cols-3">
           {RAID_BUFF_COLUMNS.map(col => (
             <BuffColumn
               key={col.key}
@@ -116,7 +112,20 @@ export function RaidBuffsCard({
           ))}
         </div>
       )}
-    </div>
+    </section>
+  );
+}
+
+/** "12 / 36" with a slim bar — how much of the sheet is filled in. */
+function Progress({ done, total }: { done: number; total: number }) {
+  const pct = total ? Math.round((done / total) * 100) : 0;
+  return (
+    <span className="ml-1 hidden flex-shrink-0 items-center gap-2 sm:inline-flex" title={`${done} of ${total} slots assigned`}>
+      <span className="h-1 w-16 overflow-hidden rounded-full bg-white/[0.07]">
+        <span className="block h-full rounded-full bg-[var(--rs-gold)]/80 transition-[width] duration-300" style={{ width: `${pct}%` }} />
+      </span>
+      <span className="text-[12px] tabular-nums text-[var(--rs-muted)]">{done}/{total}</span>
+    </span>
   );
 }
 
@@ -151,18 +160,16 @@ function BuffColumn({
   const align = column.key === "cooldowns" ? "right" : "left";
 
   return (
-    <section
-      className={`rounded-lg border border-white/[0.07] bg-[#161c2b] ${
-        column.key === "cooldowns" ? "lg:col-span-2 2xl:col-span-1" : ""
-      }`}
-    >
-      <header className="flex items-center justify-between gap-2 rounded-t-lg border-b border-white/[0.06] bg-white/[0.04] px-4 py-2.5">
-        <h3 className="text-[15px] font-semibold text-neutral-100">{column.title}</h3>
-        <span className="text-[11px] tabular-nums text-neutral-500">
+    <section className={`min-w-0 rounded-xl border border-[var(--rs-line)] bg-[var(--rs-raised)] ${column.key === "cooldowns" ? "md:col-span-2 min-[1400px]:col-span-1" : ""}`}>
+      <header className="flex items-center justify-between gap-2 border-b border-[var(--rs-line)] px-3.5 py-2.5">
+        <h3 className="text-[14px] font-semibold text-[var(--rs-text)]">{column.title}</h3>
+        <span className={`rounded-md px-1.5 py-0.5 text-[11px] tabular-nums ${
+          filled === column.rows.length ? "bg-emerald-400/10 text-emerald-300" : "bg-white/[0.05] text-[var(--rs-muted)]"
+        }`}>
           {filled}/{column.rows.length}
         </span>
       </header>
-      <ul className="py-1.5">
+      <ul className="divide-y divide-[var(--rs-line)]/60 px-1.5 py-1">
         {column.rows.map(row => (
           <BuffRowItem
             key={row.id}
@@ -205,50 +212,57 @@ function BuffRowItem({
   );
   const providerClass = row.caster.classes?.join(" / ") ?? "provider";
 
+  const paired = !!row.target;
   return (
-    <li className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 px-3 py-1.5 hover:bg-white/[0.02]">
+    <li
+      className={`grid items-center gap-2 px-2 py-1.5 ${
+        paired
+          ? "grid-cols-[22px_minmax(5rem,1fr)_minmax(0,7.25rem)_10px_minmax(0,7.25rem)]"
+          : "grid-cols-[22px_minmax(0,1fr)_minmax(0,6.5rem)] sm:grid-cols-[22px_minmax(0,1fr)_minmax(0,8.5rem)]"
+      }`}
+    >
       <img
         src={`${ICON_BASE}${row.icon}.jpg`}
         alt=""
-        width={24}
-        height={24}
+        width={22}
+        height={22}
         loading="lazy"
-        className="h-6 w-6 flex-shrink-0 rounded-[3px] ring-1 ring-black/50"
+        className="h-[22px] w-[22px] rounded-[5px] ring-1 ring-black/60"
         onError={e => { (e.currentTarget as HTMLImageElement).style.visibility = "hidden"; }}
       />
-      <span className="min-w-0 flex-1 text-[14px] leading-tight text-amber-100/90">{row.name}</span>
-      {!caster && nobodyEligible && !readOnly && (
-        <Tooltip content={`No ${providerClass} on this night's roster`} side="top">
-          <span className="text-amber-400/80 flex-shrink-0" aria-label={`No ${providerClass} on roster`}>
-            <TriangleAlert size={13} aria-hidden />
-          </span>
-        </Tooltip>
-      )}
-      <div className="ml-auto flex items-center gap-1.5">
-        <Slot
-          character={caster}
-          eligibility={row.caster}
-          eligibleLabel={providerClass}
-          characters={characters}
-          align={align}
-          label={row.target ? "Caster" : "Assign"}
-          onSet={id => onSet({ casterId: id })}
-        />
-        {row.target && (
-          <>
-            <ArrowRight size={12} className="text-neutral-500 flex-shrink-0" aria-hidden />
-            <Slot
-              character={target}
-              eligibility={row.target}
-              eligibleLabel="Suggested"
-              characters={characters}
-              align={align}
-              label="Target"
-              onSet={id => onSet({ targetId: id })}
-            />
-          </>
+      <span className="flex min-w-0 items-center gap-1.5">
+        <span className="truncate text-[13px] text-[var(--rs-text)]" title={row.name}>{row.name}</span>
+        {!caster && nobodyEligible && !readOnly && (
+          <Tooltip content={`No ${providerClass} on this raid's roster`} side="top">
+            <span className="flex-shrink-0 text-amber-400/80" aria-label={`No ${providerClass} on roster`}>
+              <TriangleAlert size={12} aria-hidden />
+            </span>
+          </Tooltip>
         )}
-      </div>
+      </span>
+      <Slot
+        character={caster}
+        eligibility={row.caster}
+        eligibleLabel={providerClass}
+        characters={characters}
+        align={align}
+        label={paired ? "Caster" : "Assign"}
+        onSet={id => onSet({ casterId: id })}
+      />
+      {paired && (
+        <>
+          <ArrowRight size={10} className="text-[var(--rs-faint)]" aria-hidden />
+          <Slot
+            character={target}
+            eligibility={row.target!}
+            eligibleLabel="Suggested"
+            characters={characters}
+            align={align}
+            label="Target"
+            onSet={id => onSet({ targetId: id })}
+          />
+        </>
+      )}
     </li>
   );
 }
@@ -275,7 +289,7 @@ function Slot({
   const anchorRef = useRef<HTMLDivElement>(null);
 
   return (
-    <div ref={anchorRef} className="relative w-[8.5rem] flex-shrink-0">
+    <div ref={anchorRef} className="relative min-w-0">
       {character ? (
         <CharacterChip
           character={character}
@@ -284,15 +298,9 @@ function Slot({
           onRemove={() => onSet(undefined)}
         />
       ) : readOnly ? (
-        <span className="block text-center text-[12px] text-neutral-600">—</span>
+        <span className="flex h-7 items-center justify-center text-[12px] text-[var(--rs-faint)]" aria-label="Unassigned">—</span>
       ) : (
-        <button
-          type="button"
-          onClick={() => setOpen(o => !o)}
-          className="flex w-full items-center justify-center rounded-[4px] border border-dashed border-white/15 px-2 py-1 text-[12px] text-neutral-500 transition hover:border-amber-300/50 hover:text-amber-200"
-        >
-          + {label}
-        </button>
+        <EmptySlot size="sm" label={label} onClick={() => setOpen(o => !o)} />
       )}
       {open && !readOnly && (
         <CharacterPicker

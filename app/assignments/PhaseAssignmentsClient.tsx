@@ -29,10 +29,10 @@ import {
   type RaidMeta,
   type RaidSize,
 } from "@/lib/raids";
-import { PageHeader } from "@/app/components/ui/PageHeader";
-import { Calendar, ChevronDown, Inbox, Pencil, Plus, Search, X } from "@/app/components/ui/Icon";
+import { Calendar, ChevronDown, HeartPulse, Inbox, Pencil, Plus, Search, Shield, Swords, Users, X } from "@/app/components/ui/Icon";
+import { ClassIcon } from "@/app/components/ClassIcon";
 import { RosterSpecsModal } from "./RosterSpecsModal";
-import { type AssignableCharacter } from "./CharacterChip";
+import { classTextColor, type AssignableCharacter } from "./CharacterChip";
 import { GroupSetup } from "./GroupSetup";
 import { RaidBuffsCard } from "./RaidBuffsCard";
 import { TankHealersCard } from "./TankHealersCard";
@@ -252,144 +252,112 @@ export default function PhaseAssignmentsClient({
 
   return (
     <ViewModeProvider forceReadOnly={!admin}>
-      <div
-        className="relative left-1/2 -translate-x-1/2 w-screen px-4 sm:px-6 -my-6 md:-my-8 py-6 md:py-8 min-h-screen"
-        style={{
-          backgroundImage:
-            "radial-gradient(ellipse 60% 40% at 20% 0%, rgba(80, 60, 160, .08), transparent 60%), " +
-            "radial-gradient(ellipse 70% 50% at 100% 30%, rgba(20, 130, 200, .07), transparent 60%), " +
-            "radial-gradient(ellipse 80% 60% at 50% 100%, rgba(212, 175, 55, .04), transparent 60%)",
-        }}
-      >
-        <div className="mx-auto max-w-[1800px]">
-          <div className="space-y-5 animate-fade-in">
-            <PageHeader
-              eyebrow="Raid"
-              title="Assignments"
-              subtitle="Pick your raid below to find your group, your buffs, and your tank assignments."
+      {/* Break out of the site's 7xl column: the sheet wants the room. */}
+      <div className="relative left-1/2 w-screen -translate-x-1/2 px-4 sm:px-6 lg:px-8">
+      <div className="raid-sheet mx-auto max-w-[1680px] space-y-5 animate-fade-in">
+        {/* Raid tabs + admin controls */}
+        <div className="flex flex-wrap items-center gap-3">
+          {tabs.length > 0 && (
+            <RaidTabs tabs={tabs} active={active} today={today} onSwitch={switchRaid} />
+          )}
+          <EditOnly>
+            <button
+              type="button"
+              onClick={() => setModal("create")}
+              className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-dashed border-[var(--rs-line-strong)] px-3.5 text-sm text-[var(--rs-muted)] transition hover:border-[var(--rs-gold)]/60 hover:text-[var(--rs-gold)]"
+            >
+              <Plus size={15} aria-hidden /> New raid
+            </button>
+            {past.length > 0 && <PastRaidsMenu past={past} onPick={switchRaid} />}
+          </EditOnly>
+          {data && (
+            <div className="ml-auto inline-flex items-center gap-2 text-xs">
+              {admin && <SaveIndicator state={savingState} />}
+              <ViewModeToggle />
+            </div>
+          )}
+        </div>
+
+        {!data || !meta ? (
+          <NoRaids admin={admin} onCreate={() => setModal("create")} />
+        ) : (
+          <>
+            <RaidHeader
+              meta={meta}
+              today={today}
+              characters={characters}
+              importedStamp={importedStamp}
+              actions={
+                <EditOnly>
+                  <div className="flex flex-wrap items-center gap-1">
+                    <ToolbarButton onClick={() => setModal("import")} icon={<Plus size={13} aria-hidden />}>
+                      {data.members.length ? "Re-import comp" : "Import comp"}
+                    </ToolbarButton>
+                    {data.members.length > 0 && (
+                      <ToolbarButton onClick={() => setSpecsOpen(true)} icon={<Users size={13} aria-hidden />}>
+                        Edit roster
+                      </ToolbarButton>
+                    )}
+                    <ToolbarButton onClick={() => setModal("edit")} icon={<Pencil size={12} aria-hidden />}>
+                      Edit details
+                    </ToolbarButton>
+                    <span className="mx-1 h-4 w-px bg-[var(--rs-line-strong)]" aria-hidden />
+                    {data.members.length > 0 && (
+                      <ToolbarButton onClick={resetRoster} tone="muted">Clear roster</ToolbarButton>
+                    )}
+                    <ToolbarButton onClick={deleteRaid} tone="danger" icon={<X size={13} aria-hidden />}>
+                      Delete raid
+                    </ToolbarButton>
+                  </div>
+                </EditOnly>
+              }
             />
 
-            {/* Raid tabs + view controls */}
-            <div className="flex flex-wrap items-center gap-3 justify-between">
-              <div className="flex flex-wrap items-center gap-2">
-                {tabs.length > 0 && (
-                  <RaidTabs tabs={tabs} active={active} today={today} onSwitch={switchRaid} />
-                )}
-                <EditOnly>
-                  <button
-                    type="button"
-                    onClick={() => setModal("create")}
-                    className="btn inline-flex items-center gap-1.5"
-                  >
-                    <Plus size={14} aria-hidden /> New raid
-                  </button>
-                  {past.length > 0 && <PastRaidsMenu past={past} onPick={switchRaid} />}
-                </EditOnly>
-              </div>
-              {data && (
-                <div className="inline-flex items-center gap-2 text-xs flex-wrap justify-end">
-                  <ViewModeToggle />
-                  {admin && <SaveIndicator state={savingState} />}
-                </div>
-              )}
-            </div>
+            {/* Keyed by raid: highlight locks and open pickers reset
+                cleanly when switching raids. */}
+            <HighlightProvider key={active} storageKey={`assignments.raid.${active}.lockedHighlight`}>
+              {data.members.length === 0 ? (
+                <EmptyRoster admin={admin} onImport={() => setModal("import")} />
+              ) : (
+                <div className="grid grid-cols-1 gap-4 lg:grid-cols-[19rem_minmax(0,1fr)]">
+                  {/* Groups rail */}
+                  <aside className="min-w-0">
+                    <div className="space-y-3 lg:sticky lg:top-[4.5rem]">
+                      <MemberSpotlightPicker characters={characters} />
+                      <GroupSetup
+                        data={data}
+                        setData={d => setData(d as PhaseAssignmentData)}
+                        characters={characters}
+                        charsById={charsById}
+                        groupCount={groupCount}
+                        title="Groups"
+                      />
+                      <RosterSidebar teamRosterChars={characters} raidSize={meta.size} />
+                    </div>
+                  </aside>
 
-            {!data || !meta ? (
-              <NoRaids admin={admin} onCreate={() => setModal("create")} />
-            ) : (
-              <>
-                {/* Raid title + per-raid actions */}
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-2 -mt-1">
-                  <h2 className="text-xl font-semibold tracking-tight text-neutral-100">
-                    {raidDisplayTitle(meta)}
-                  </h2>
-                  <span className="inline-flex items-center gap-1.5 text-sm text-neutral-400">
-                    <Calendar size={13} aria-hidden /> {raidLongDate(meta.date)}
-                  </span>
-                  <SizeBadge size={meta.size} />
-                  {!isUpcoming(meta, today) && (
-                    <span className="rounded-md bg-white/5 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-neutral-500">
-                      Past
-                    </span>
-                  )}
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-xs ml-auto">
-                    {importedStamp && (
-                      <span className="text-neutral-500">Roster imported {importedStamp}</span>
-                    )}
-                    <EditOnly>
-                      <button type="button" onClick={() => setModal("edit")} className="btn-ghost btn-xs inline-flex items-center gap-1">
-                        <Pencil size={11} aria-hidden /> Edit details
-                      </button>
-                      <button type="button" onClick={() => setModal("import")} className="btn-ghost btn-xs inline-flex items-center gap-1">
-                        <Plus size={11} aria-hidden /> {data.members.length ? "Re-import comp" : "Import comp"}
-                      </button>
-                      {data.members.length > 0 && (
-                        <button type="button" onClick={() => setSpecsOpen(true)} className="btn-ghost btn-xs inline-flex items-center gap-1">
-                          <Pencil size={11} aria-hidden /> Edit roster
-                        </button>
-                      )}
-                      {data.members.length > 0 && (
-                        <button type="button" onClick={resetRoster} className="text-neutral-500 hover:text-rose-200 transition">
-                          Clear roster
-                        </button>
-                      )}
-                      <button type="button" onClick={deleteRaid} className="inline-flex items-center gap-1 text-rose-300/80 hover:text-rose-200 transition">
-                        <X size={11} aria-hidden /> Delete raid
-                      </button>
-                    </EditOnly>
+                  <div className="min-w-0 space-y-4">
+                    <RaidBuffsCard
+                      picks={data.raidBuffs}
+                      onChange={raidBuffs => setData({ ...data, raidBuffs })}
+                      characters={characters}
+                      charsById={charsById}
+                    />
+                    <TankHealersCard
+                      data={data}
+                      setData={d => setData(d as PhaseAssignmentData)}
+                      characters={characters}
+                      teamRosterIds={rosterIds}
+                      teamRosterChars={characters}
+                      charsById={charsById}
+                    />
                   </div>
                 </div>
-
-                {/* Keyed by raid: highlight locks and open pickers reset
-                    cleanly when switching raids. */}
-                <HighlightProvider key={active} storageKey={`assignments.raid.${active}.lockedHighlight`}>
-                  {data.members.length === 0 ? (
-                    <EmptyRoster admin={admin} onImport={() => setModal("import")} />
-                  ) : (
-                    <div className="grid grid-cols-12 gap-3">
-                      {/* LEFT rail — group setup (from the Discord comp) + role tallies */}
-                      <aside className="col-span-12 lg:col-span-2">
-                        <div className="space-y-3 lg:sticky lg:top-[4.5rem]">
-                          <div className="flex justify-end lg:justify-start">
-                            <MemberSpotlightPicker characters={characters} />
-                          </div>
-                          <GroupSetup
-                            data={data}
-                            setData={d => setData(d as PhaseAssignmentData)}
-                            characters={characters}
-                            charsById={charsById}
-                            groupCount={groupCount}
-                            title="Groups"
-                          />
-                          <RosterSidebar teamRosterChars={characters} raidSize={meta.size} />
-                        </div>
-                      </aside>
-
-                      {/* MAIN — buffs + tank/heal */}
-                      <section className="col-span-12 lg:col-span-10 space-y-4 min-w-0">
-                        <RaidBuffsCard
-                          picks={data.raidBuffs}
-                          onChange={raidBuffs => setData({ ...data, raidBuffs })}
-                          characters={characters}
-                          charsById={charsById}
-                        />
-
-                        <TankHealersCard
-                          data={data}
-                          setData={d => setData(d as PhaseAssignmentData)}
-                          characters={characters}
-                          teamRosterIds={rosterIds}
-                          teamRosterChars={characters}
-                          charsById={charsById}
-                        />
-                      </section>
-                    </div>
-                  )}
-                </HighlightProvider>
-              </>
-            )}
-          </div>
-        </div>
+              )}
+            </HighlightProvider>
+          </>
+        )}
+      </div>
       </div>
 
       {modal === "create" && (
@@ -443,18 +411,139 @@ function resizeRaid(d: RaidData): RaidData {
 
 /* ──────────────────────────────────────────────────────────────────── */
 
-function SizeBadge({ size, active }: { size: RaidSize; active?: boolean }) {
+function ToolbarButton({
+  onClick,
+  icon,
+  tone = "default",
+  children,
+}: {
+  onClick: () => void;
+  icon?: React.ReactNode;
+  tone?: "default" | "muted" | "danger";
+  children: React.ReactNode;
+}) {
+  const color =
+    tone === "danger" ? "text-rose-300/90 hover:bg-rose-500/10 hover:text-rose-200"
+    : tone === "muted" ? "text-[var(--rs-muted)] hover:bg-white/5 hover:text-white"
+    : "text-[var(--rs-text)] hover:bg-white/[0.06]";
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-[13px] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--rs-gold)] ${color}`}
+    >
+      {icon}
+      {children}
+    </button>
+  );
+}
+
+const CLASS_ORDER = ["Warrior", "Paladin", "Druid", "Priest", "Shaman", "Rogue", "Hunter", "Mage", "Warlock"];
+
+/**
+ * The raid's name (Cinzel — the sheet's one display moment), its date
+ * and size, and the comp at a glance: tanks / healers / DPS and a class
+ * icon with a count for every class present.
+ */
+function RaidHeader({
+  meta,
+  today,
+  characters,
+  importedStamp,
+  actions,
+}: {
+  meta: RaidMeta;
+  today: string;
+  characters: AssignableCharacter[];
+  importedStamp: string | null;
+  actions: React.ReactNode;
+}) {
+  const roles = {
+    tank: characters.filter(c => c.role === "tank").length,
+    heal: characters.filter(c => c.role === "heal").length,
+    dps: characters.filter(c => c.role === "dps").length,
+  };
+  const classes = CLASS_ORDER
+    .map(cls => ({ cls, n: characters.filter(c => c.class === cls).length }))
+    .filter(x => x.n > 0);
+  const past = !isUpcoming(meta, today);
+
+  return (
+    <header className="sheet-panel !px-5 !py-4">
+      <div className="flex flex-wrap items-start gap-x-6 gap-y-3">
+        <div className="min-w-0 flex-1">
+          <h1 className="font-display text-[28px] font-semibold leading-tight tracking-wide text-[var(--rs-text)] sm:text-[32px]">
+            {raidDisplayTitle(meta)}
+          </h1>
+          <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[13px] text-[var(--rs-muted)]">
+            <span className="inline-flex items-center gap-1.5">
+              <Calendar size={13} aria-hidden /> {raidLongDate(meta.date)}
+            </span>
+            <SizeBadge size={meta.size} label />
+            {meta.date === today && (
+              <span className="rounded-md bg-emerald-400/10 px-1.5 py-0.5 text-[11px] font-medium text-emerald-300">Today</span>
+            )}
+            {past && (
+              <span className="rounded-md bg-white/[0.06] px-1.5 py-0.5 text-[11px] font-medium text-[var(--rs-muted)]">Past raid</span>
+            )}
+            {importedStamp && <span className="text-[var(--rs-faint)]">Roster imported {importedStamp}</span>}
+          </div>
+        </div>
+        <div className="flex-shrink-0">{actions}</div>
+      </div>
+
+      {characters.length > 0 && (
+        <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2.5 border-t border-[var(--rs-line)] pt-3.5">
+          <div className="flex items-center gap-3 text-[13px]">
+            <RoleCount icon={<Shield size={14} aria-hidden />} n={roles.tank} label="Tanks" color="#9fb4ff" />
+            <RoleCount icon={<HeartPulse size={14} aria-hidden />} n={roles.heal} label="Healers" color="#6ee7a8" />
+            <RoleCount icon={<Swords size={14} aria-hidden />} n={roles.dps} label="DPS" color="#f0a3a3" />
+          </div>
+          <span className="hidden h-5 w-px bg-[var(--rs-line-strong)] sm:block" aria-hidden />
+          <ul className="flex flex-wrap items-center gap-1.5" aria-label="Classes in this raid">
+            {classes.map(({ cls, n }) => (
+              <li
+                key={cls}
+                className="inline-flex items-center gap-1.5 rounded-lg border py-0.5 pl-0.5 pr-2 text-[12.5px] font-medium tabular-nums"
+                style={{
+                  color: classTextColor(cls),
+                  borderColor: `color-mix(in srgb, ${CLASS_COLOR[cls]} 28%, transparent)`,
+                  background: `color-mix(in srgb, ${CLASS_COLOR[cls]} 9%, transparent)`,
+                }}
+              >
+                <ClassIcon cls={cls} size={20} />
+                {n}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </header>
+  );
+}
+
+function RoleCount({ icon, n, label, color }: { icon: React.ReactNode; n: number; label: string; color: string }) {
+  return (
+    <span className="inline-flex items-center gap-1.5" title={`${n} ${label.toLowerCase()}`}>
+      <span style={{ color }}>{icon}</span>
+      <span className="font-semibold tabular-nums text-[var(--rs-text)]">{n}</span>
+      <span className="text-[var(--rs-muted)]">{label}</span>
+    </span>
+  );
+}
+
+function SizeBadge({ size, active, label }: { size: RaidSize; active?: boolean; label?: boolean }) {
   return (
     <span
-      className={`rounded px-1.5 py-px text-[10px] font-bold tabular-nums leading-tight ${
+      className={`inline-flex items-center rounded-md px-1.5 py-0.5 text-[11px] font-semibold tabular-nums leading-none ${
         size === 40
-          ? "bg-violet-400/15 text-violet-200 ring-1 ring-violet-300/25"
+          ? "bg-violet-400/12 text-violet-200 ring-1 ring-inset ring-violet-300/25"
           : active
-            ? "bg-amber-300/15 text-amber-100 ring-1 ring-amber-200/30"
-            : "bg-white/[0.06] text-neutral-300 ring-1 ring-white/10"
+            ? "bg-[var(--rs-gold)]/15 text-[var(--rs-gold)] ring-1 ring-inset ring-[var(--rs-gold)]/30"
+            : "bg-white/[0.06] text-[var(--rs-muted)] ring-1 ring-inset ring-white/10"
       }`}
     >
-      {size}
+      {label ? `${size}-man` : size}
     </span>
   );
 }
@@ -476,11 +565,7 @@ function RaidTabs({
   onSwitch: (slug: string) => void;
 }) {
   return (
-    <div
-      role="tablist"
-      aria-label="Raid"
-      className="inline-flex flex-wrap rounded-xl border border-white/10 bg-black/30 p-1 gap-1"
-    >
+    <div role="tablist" aria-label="Raids" className="flex flex-wrap gap-2">
       {tabs.map(t => {
         const isActive = t.slug === active;
         const isToday = t.meta.date === today;
@@ -490,24 +575,24 @@ function RaidTabs({
             role="tab"
             aria-selected={isActive}
             onClick={() => onSwitch(t.slug)}
-            className={`group flex flex-col items-start gap-1 rounded-lg px-3.5 py-1.5 transition min-w-[7.5rem] text-left ${
+            className={`group relative flex min-w-[9.5rem] flex-col gap-1 overflow-hidden rounded-xl border px-3.5 py-2 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--rs-gold)] ${
               isActive
-                ? "text-white shadow-inner border border-[#2c5494]"
-                : "text-neutral-400 hover:text-neutral-100 hover:bg-white/[0.04] border border-transparent"
+                ? "border-[var(--rs-gold)]/45 bg-[var(--rs-raised)]"
+                : "border-[var(--rs-line)] bg-[var(--rs-panel)] hover:border-[var(--rs-line-strong)] hover:bg-[var(--rs-raised)]"
             }`}
-            style={isActive ? { background: "linear-gradient(180deg, #234876, #1e3a5f)", textShadow: "0 1px 0 rgba(0,0,0,0.4)" } : undefined}
           >
-            <span className="flex w-full items-center gap-1.5 text-[11px] leading-none">
-              <span className={isActive ? "text-amber-200/90" : isToday ? "text-emerald-300/90" : "text-neutral-500"}>
-                {isToday ? "Today" : raidWeekday(t.meta.date)} · {raidShortDate(t.meta.date)}
+            {isActive && <span className="absolute inset-x-0 top-0 h-0.5 bg-[var(--rs-gold)]" aria-hidden />}
+            <span className="flex w-full items-center gap-2 text-[12px] leading-none">
+              <span className={isToday ? "font-medium text-emerald-300" : "text-[var(--rs-muted)]"}>
+                {isToday ? "Today" : raidWeekday(t.meta.date)}, {raidShortDate(t.meta.date)}
               </span>
               <span className="ml-auto"><SizeBadge size={t.meta.size} active={isActive} /></span>
             </span>
-            <span className="text-[13px] font-semibold leading-none truncate max-w-[11rem]">
+            <span className={`max-w-[13rem] truncate text-[14px] font-semibold leading-tight ${isActive ? "text-[var(--rs-text)]" : "text-[var(--rs-text)]/85"}`}>
               {raidDisplayTitle(t.meta)}
             </span>
-            <span className={`text-[10px] leading-none tabular-nums ${t.count ? "text-neutral-500" : "text-neutral-600 italic"}`}>
-              {t.count ? `${t.count} raiders` : "no roster yet"}
+            <span className="text-[11.5px] leading-none tabular-nums text-[var(--rs-faint)]">
+              {t.count ? `${t.count} raiders` : "No roster yet"}
             </span>
           </button>
         );
@@ -564,7 +649,7 @@ function PastRaidsMenu({
 
 function NoRaids({ admin, onCreate }: { admin: boolean; onCreate: () => void }) {
   return (
-    <div className="rounded-xl border border-white/[0.07] bg-[var(--surface)] px-6 py-14 text-center">
+    <div className="sheet-panel px-6 py-14 text-center">
       <Inbox size={28} className="mx-auto mb-3 text-neutral-600" aria-hidden />
       <h2 className="text-lg font-semibold text-neutral-100">
         {admin ? "No upcoming raids — create one" : "No raids posted yet"}
@@ -585,7 +670,7 @@ function NoRaids({ admin, onCreate }: { admin: boolean; onCreate: () => void }) 
 
 function EmptyRoster({ admin, onImport }: { admin: boolean; onImport: () => void }) {
   return (
-    <div className="rounded-xl border border-white/[0.07] bg-[var(--surface)] px-6 py-14 text-center">
+    <div className="sheet-panel px-6 py-14 text-center">
       <Inbox size={28} className="mx-auto mb-3 text-neutral-600" aria-hidden />
       <h2 className="text-lg font-semibold text-neutral-100">
         {admin ? "Import the Raid-Helper comp to fill this raid" : "This raid's roster isn't posted yet"}
