@@ -44,6 +44,7 @@ export const RAID_BUFF_COLUMNS: RaidBuffColumn[] = [
       { id: "kings",          name: "Blessing of Kings",     icon: "spell_magic_magearmor",       caster: PALADIN },
       { id: "wisdom",         name: "Blessing of Wisdom",    icon: "spell_holy_sealofwisdom",     caster: PALADIN },
       { id: "might",          name: "Blessing of Might",     icon: "spell_holy_fistofjustice",    caster: PALADIN },
+      { id: "devotion",       name: "Devotion Aura",         icon: "spell_holy_devotionaura",     caster: PALADIN },
       { id: "blood-pact",     name: "Blood Pact",            icon: "spell_shadow_bloodboil",      caster: WARLOCK },
       { id: "stoneskin",      name: "Stoneskin Totem",       icon: "spell_nature_stoneskintotem", caster: SHAMAN },
       { id: "inspiration",    name: "Inspiration",           icon: "inv_shield_06",               caster: PRIEST },
