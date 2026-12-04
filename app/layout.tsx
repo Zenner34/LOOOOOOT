@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Inter, Cinzel } from "next/font/google";
+import localFont from "next/font/local";
 import { Toaster } from "sonner";
 import "./globals.css";
 import { isAdmin } from "@/lib/auth";
@@ -10,18 +10,25 @@ import Footer from "./components/Footer";
 import WowheadRefresh from "./components/WowheadRefresh";
 import { TooltipProvider } from "./components/ui/Tooltip";
 
-const inter = Inter({
-  subsets: ["latin"],
+// Fonts are bundled in app/fonts (latin subset, from Fontsource) so the
+// build never has to download them from Google Fonts, which has failed
+// production deploys before.
+const inter = localFont({
+  src: "./fonts/inter-latin-var.woff2",
+  weight: "100 900",
   display: "swap",
   variable: "--font-inter",
 });
 
 // Display serif for raid-y headings (boss names, raid section titles)
 // on /assignments. Used via .font-display utility in globals.css.
-const cinzel = Cinzel({
-  subsets: ["latin"],
+const cinzel = localFont({
+  src: [
+    { path: "./fonts/cinzel-latin-500.woff2", weight: "500" },
+    { path: "./fonts/cinzel-latin-600.woff2", weight: "600" },
+    { path: "./fonts/cinzel-latin-700.woff2", weight: "700" },
+  ],
   display: "swap",
-  weight: ["500", "600", "700"],
   variable: "--font-cinzel",
 });
 
