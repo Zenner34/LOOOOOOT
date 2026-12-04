@@ -23,6 +23,8 @@ export type RaidBuffColumn = {
   key: "buffs" | "debuffs" | "cooldowns";
   title: string;
   rows: RaidBuffRow[];
+  /** Muted notes under the rows, e.g. "No warlocks — no soulstones". */
+  notes?: string[];
 };
 
 const PRIEST: Eligibility = { classes: ["Priest"] };
@@ -64,21 +66,53 @@ export const RAID_BUFF_COLUMNS: RaidBuffColumn[] = [
   {
     key: "cooldowns",
     title: "Cooldowns",
-    rows: [
-      { id: "innervate-1",  name: "Innervate 1",  icon: "spell_nature_lightning", caster: DRUID,   target: HEALERS },
-      { id: "innervate-2",  name: "Innervate 2",  icon: "spell_nature_lightning", caster: DRUID,   target: HEALERS },
-      { id: "innervate-3",  name: "Innervate 3",  icon: "spell_nature_lightning", caster: DRUID,   target: HEALERS },
-      { id: "fear-ward-1",  name: "Fear Ward 1",  icon: "spell_holy_excorcism",   caster: PRIEST,  target: TANKS },
-      { id: "fear-ward-2",  name: "Fear Ward 2",  icon: "spell_holy_excorcism",   caster: PRIEST,  target: TANKS },
-      { id: "fear-ward-3",  name: "Fear Ward 3",  icon: "spell_holy_excorcism",   caster: PRIEST,  target: TANKS },
-      { id: "soulstone-1",  name: "Soulstone 1",  icon: "spell_shadow_soulgem",   caster: WARLOCK, target: HEALERS },
-      { id: "soulstone-2",  name: "Soulstone 2",  icon: "spell_shadow_soulgem",   caster: WARLOCK, target: HEALERS },
-      { id: "soulstone-3",  name: "Soulstone 3",  icon: "spell_shadow_soulgem",   caster: WARLOCK, target: HEALERS },
-    ],
+    // Filled per raid from the roster — see raidBuffColumns().
+    rows: [],
   },
 ];
 
-const ROW_IDS = new Set(RAID_BUFF_COLUMNS.flatMap(c => c.rows.map(r => r.id)));
+/**
+ * Cooldowns with one row per raider who can cast them: a raid with
+ * three druids gets Innervate 1-3, one warlock gets a single Soulstone,
+ * no priests means no Fear Ward rows.
+ */
+const COOLDOWNS: Array<{
+  key: string;
+  name: string;
+  icon: string;
+  cls: string;
+  plural: string;
+  caster: Eligibility;
+  target: Eligibility;
+}> = [
+  { key: "innervate", name: "Innervate", icon: "spell_nature_lightning", cls: "Druid",   plural: "druids",   caster: DRUID,   target: HEALERS },
+  { key: "fear-ward", name: "Fear Ward", icon: "spell_holy_excorcism",   cls: "Priest",  plural: "priests",  caster: PRIEST,  target: TANKS },
+  { key: "soulstone", name: "Soulstone", icon: "spell_shadow_soulgem",   cls: "Warlock", plural: "warlocks", caster: WARLOCK, target: HEALERS },
+];
+
+/** The three columns for a raid whose roster has these classes. */
+export function raidBuffColumns(rosterClasses: string[]): RaidBuffColumn[] {
+  const rows: RaidBuffRow[] = [];
+  const notes: string[] = [];
+  for (const cd of COOLDOWNS) {
+    const n = rosterClasses.filter(c => c === cd.cls).length;
+    if (n === 0) notes.push(`No ${cd.plural} on the roster, so no ${cd.name}.`);
+    for (let i = 1; i <= n; i++) {
+      rows.push({
+        id: `${cd.key}-${i}`,
+        name: n === 1 ? cd.name : `${cd.name} ${i}`,
+        icon: cd.icon,
+        caster: cd.caster,
+        target: cd.target,
+      });
+    }
+  }
+  return RAID_BUFF_COLUMNS.map(c => (c.key === "cooldowns" ? { ...c, rows, notes } : c));
+}
+
+const STATIC_IDS = new Set(RAID_BUFF_COLUMNS.flatMap(c => c.rows.map(r => r.id)));
+const COOLDOWN_ID = new RegExp(`^(${COOLDOWNS.map(c => c.key).join("|")})-([1-9]|[1-3][0-9]|40)$`);
+const isRowId = (id: string) => STATIC_IDS.has(id) || COOLDOWN_ID.test(id);
 
 /** One row's picks. 0/absent = empty. */
 export type RaidBuffPick = { casterId?: number; targetId?: number };
@@ -93,7 +127,7 @@ export function sanitizeRaidBuffs(v: unknown): RaidBuffPicks {
   if (!v || typeof v !== "object" || Array.isArray(v)) return {};
   const out: RaidBuffPicks = {};
   for (const [id, raw] of Object.entries(v as Record<string, unknown>)) {
-    if (!ROW_IDS.has(id) || !raw || typeof raw !== "object") continue;
+    if (!isRowId(id) || !raw || typeof raw !== "object") continue;
     const r = raw as Record<string, unknown>;
     const pick: RaidBuffPick = {};
     const c = pos(r.casterId);

@@ -61,13 +61,14 @@ export default function NavBar({ admin }: { admin: boolean }) {
           <Link href="/" className="flex items-center gap-2.5 group">
             <img
               src="/logo.png"
-              alt="Rising Sun"
+              alt=""
               width={32}
               height={32}
               className="w-8 h-8 rounded-md ring-1 ring-gold-400/40 shadow-glow group-hover:ring-gold-300/70 transition"
             />
             <span className="font-bold text-vermillion-200 tracking-wide group-hover:text-vermillion-100 transition text-base">
-              Rising Sun
+              <span className="sm:hidden">noob LOL</span>
+              <span className="hidden sm:inline">and he say me i noob LOL</span>
             </span>
             <span className="ml-1 hidden sm:inline rounded-md bg-white/5 px-1.5 py-0.5 text-[10px] font-semibold text-neutral-400 uppercase tracking-wider">
               TBC

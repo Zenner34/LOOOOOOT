@@ -2,7 +2,7 @@ import { type ReactNode } from "react";
 import { PageHeader } from "@/app/components/ui/PageHeader";
 import GuidesNav from "./GuidesNav";
 
-export const metadata = { title: "Raid Guides · Rising Sun" };
+export const metadata = { title: "Raid Guides · and he say me i noob LOL" };
 
 export default function GuidesLayout({ children }: { children: ReactNode }) {
   return (

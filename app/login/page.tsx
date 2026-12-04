@@ -40,14 +40,14 @@ export default function LoginPage() {
       <div className="flex flex-col items-center gap-3 mb-6">
         <img
           src="/logo.png"
-          alt="Rising Sun"
+          alt=""
           width={64}
           height={64}
           className="w-16 h-16 rounded-xl ring-1 ring-gold-400/40 shadow-glow"
         />
         <div className="text-center">
           <span className="heading-eyebrow">Admin</span>
-          <h1 className="text-2xl font-bold tracking-tight">Rising Sun</h1>
+          <h1 className="text-2xl font-bold tracking-tight">and he say me i noob LOL</h1>
           <p className="text-sm text-neutral-400 mt-1">Sign in to access loot management.</p>
         </div>
       </div>

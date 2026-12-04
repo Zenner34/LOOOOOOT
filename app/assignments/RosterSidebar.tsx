@@ -35,15 +35,14 @@ export function RosterSidebar({
   }, [teamRosterChars]);
 
   return (
-    <div className="sheet-panel !p-3">
+    <div className="sheet-panel">
       <button
         type="button"
         onClick={() => setOpen(o => !o)}
         aria-expanded={open}
-        className={`flex w-full items-center justify-between gap-1.5 rounded-lg px-0.5 text-left transition hover:text-white ${open ? "mb-2.5" : ""}`}
+        className={`navy-head flex w-full items-center justify-center gap-1.5 transition hover:brightness-110 ${open ? "mb-2" : ""}`}
       >
-        <span className="navy-head">Roster</span>
-        <span className="ml-auto text-[12px] tabular-nums text-[var(--rs-muted)]">{all.length}/{raidSize}</span>
+        Roster · {all.length}/{raidSize}
         <ChevronDown
           size={12}
           aria-hidden
@@ -72,8 +71,7 @@ function RosterColumn({ title, list }: { title: string; list: AssignableCharacte
   return (
     <div className="flex flex-col gap-[3px]">
       <div className="cell-head">
-        <span>{title}</span>
-        <span className="tabular-nums text-[11px] text-[var(--rs-faint)]">{list.length}</span>
+        {title} · {list.length}
       </div>
       {list.map(c => (
         <CharacterChip key={c.id} character={c} size="sm" />

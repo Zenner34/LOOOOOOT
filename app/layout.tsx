@@ -33,8 +33,8 @@ const cinzel = localFont({
 });
 
 export const metadata: Metadata = {
-  title: "Rising Sun Loot Log - and he say me i noob LOL",
-  description: "Rising Sun guild loot tracker for the 'and he say me i noob LOL' guild — Burning Crusade Classic raid rosters, attendance, and loot history.",
+  title: "and he say me i noob LOL",
+  description: "Raid assignments for the 'and he say me i noob LOL' guild: groups, buffs, cooldowns, and tanks for every raid.",
   icons: {
     icon: "/logo.png",
     apple: "/logo.png",

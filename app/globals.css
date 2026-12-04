@@ -12,7 +12,7 @@
   }
 }:root {
   color-scheme: dark;
-  /* Raid sheet tokens */
+  /* WoW Forever raid sheet tokens (live sheet only — see .rs-* below) */
   --rs-panel: #121826;
   --rs-raised: #182033;
   --rs-line: rgba(148, 163, 200, 0.11);
@@ -78,18 +78,31 @@ body {
   /* Assignment-sheet design language — the gradient panels, navy title
      pills, and soft cell headers shared by every sheet card. */
   .sheet-panel {
+    @apply rounded-xl border border-[#2a3650]/80 p-3 shadow-[0_14px_34px_-22px_rgba(0,0,0,0.9)];
+    background: linear-gradient(180deg, #1a2236, #111827);
+  }
+  .navy-head {
+    @apply rounded-md border border-[#2c5494]/70 px-3 py-1 text-center text-xs font-bold uppercase tracking-wider text-white;
+    background: linear-gradient(180deg, #234876, #1e3a5f);
+    text-shadow: 0 1px 0 rgba(0, 0, 0, 0.4);
+  }
+  .cell-head {
+    @apply rounded-[4px] border border-white/[0.07] bg-white/[0.06] py-1 text-center text-[10px] font-bold uppercase tracking-[0.14em] text-neutral-200;
+  }
+
+  /* WoW Forever raid sheet (live sheet only; the archived SSC/TK and
+     BT sheets keep .sheet-panel / .navy-head / .cell-head above). */
+  .rs-panel {
     @apply rounded-2xl border p-4;
     background: var(--rs-panel);
     border-color: var(--rs-line);
     box-shadow: 0 1px 0 rgba(255, 255, 255, 0.03) inset, 0 20px 40px -28px rgba(0, 0, 0, 0.8);
   }
-  /* Panel title: sentence case, left aligned. */
-  .navy-head {
+  .rs-title {
     @apply text-[15px] font-semibold tracking-tight;
     color: var(--rs-text);
   }
-  /* Small column / group heading inside a panel. */
-  .cell-head {
+  .rs-subhead {
     @apply flex items-center justify-between px-0.5 pb-1 text-[12px] font-medium;
     color: var(--rs-muted);
   }

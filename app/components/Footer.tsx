@@ -13,10 +13,7 @@ export default function Footer() {
             className="rounded-md ring-1 ring-gold-400/30 group-hover:ring-gold-300/60 transition"
           />
           <span className="text-sm font-semibold text-vermillion-200 group-hover:text-vermillion-100 transition">
-            Rising Sun
-          </span>
-          <span className="hidden sm:inline text-xs text-neutral-500">
-            · and he say me i noob LOL
+            and he say me i noob LOL
           </span>
         </Link>
         <div className="flex items-center gap-4 flex-wrap">

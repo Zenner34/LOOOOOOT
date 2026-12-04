@@ -20,20 +20,19 @@ export type AssignableCharacter = {
   group?: number;
 };
 
-/** Class colour tuned for text on the dark sheet (Shaman's #0070DE is
- *  too dark to read as text, so it's lifted). */
-export function classTextColor(cls: string): string {
-  if (cls === "Shaman") return "#4aa3ff";
-  return CLASS_COLOR[cls] ?? "#c9cedb";
-}
-
 /**
- * The "this raider is assigned here" chip: a dark pill tinted with the
- * class colour, spec icon on the left, name in class colour. Fills its
- * slot's width (pass `inline` for a content-width pill).
+ * Class-coloured chip — the universal "this character is assigned here"
+ * pill matching the source spreadsheet aesthetic. Italic centered name,
+ * dark text on saturated class background (white on Shaman/Warlock),
+ * 1px black border, hover-lift + brighten.
+ *
+ * Fills the parent slot's width by default (the way the mockup uses
+ * them — one chip per row, stacked vertically inside an AssignBox).
+ * Pass `inline` for compact pill behaviour where multiple chips share
+ * one row (currently unused but kept for future flexibility).
  *
  * Reads HighlightContext: hovering sets the hover focus; matching chips
- * get a gold ring and everyone else dims.
+ * ring amber and non-matching desaturate.
  */
 export function CharacterChip({
   character,
@@ -52,15 +51,20 @@ export function CharacterChip({
   const { readOnly } = useViewMode();
   const highlighted = isHighlighted(character.id);
   const dimmed = anyHighlight && !highlighted;
+  // Suppress the remove × in read-only / raider view.
   const showRemove = !!onRemove && !readOnly;
-  // Raider view: hover/highlight still works, but no swap picker.
+  // Raider view: hover/highlight still works, but the chip is no longer a
+  // picker trigger — clicking shouldn't open the swap popover.
   const handleClick = readOnly ? undefined : onClick;
 
-  const base = CLASS_COLOR[character.class] ?? "#8a93ab";
-  const text = classTextColor(character.class);
+  const bg = CLASS_COLOR[character.class] ?? "#888";
+  // All chips use near-black text for consistency, regardless of class.
+  const fg = "#1a1a1a";
+
   const layoutCls = inline ? "inline-flex" : "flex w-full";
-  const h = size === "sm" ? "h-7 text-[12.5px]" : "h-8 text-[13px]";
-  const iconSize = size === "sm" ? 16 : 18;
+  const pad = size === "sm" ? "pl-1.5 pr-2 py-1" : "pl-2 pr-2.5 py-[5px]";
+  const txt = size === "sm" ? "text-[12px]" : "text-[13px]";
+  const iconSize = size === "sm" ? 14 : 18;
   const iconKey = SPEC_ICON[character.spec];
   const iconSrc = iconKey ? `${SPEC_ICON_BASE}${iconKey}.jpg` : null;
 
@@ -72,40 +76,37 @@ export function CharacterChip({
       onMouseLeave={() => setHover(null)}
       onFocus={() => setHover(character.id)}
       onBlur={() => setHover(null)}
-      title={`${character.name} — ${character.spec}`}
-      className={`chip group items-center gap-2 rounded-lg border pl-1.5 pr-2 font-medium ${h} ${layoutCls} min-w-0 select-none text-left transition duration-150 ${
+      title={`${character.name} — ${character.spec} ${character.class}${character.playerName && character.playerName !== character.name ? ` · ${character.playerName}` : ""}${character.isMain ? " (main)" : " (alt)"}`}
+      className={`group items-center justify-center gap-1.5 italic font-semibold rounded-[4px] border border-black/30 shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_1px_2px_rgba(0,0,0,0.35)] ${pad} ${txt} ${layoutCls} transition-all leading-snug select-none ${
         readOnly ? "cursor-default" : "cursor-pointer"
-      } ${dimmed ? "opacity-35 saturate-50" : ""} ${
-        highlighted ? "ring-2 ring-[var(--rs-gold)] ring-offset-1 ring-offset-[var(--rs-panel)]" : ""
-      } focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--rs-gold)]`}
-      style={{
-        "--c": base,
-        background: `color-mix(in srgb, ${base} 13%, #121826)`,
-        borderColor: `color-mix(in srgb, ${base} 32%, transparent)`,
-        color: text,
-      } as React.CSSProperties}
+      } ${
+        dimmed ? "grayscale opacity-55 brightness-75" : ""
+      } ${
+        highlighted ? "ring-2 ring-[#d4af37] ring-offset-1 ring-offset-[var(--bg)] shadow-[0_0_0_4px_rgba(212,175,55,0.22)]" : ""
+      } hover:-translate-y-px hover:brightness-110 hover:shadow-[0_4px_10px_rgba(0,0,0,0.45)]`}
+      style={{ background: bg, color: fg }}
     >
-      {iconSrc ? (
+      {iconSrc && (
         <img
           src={iconSrc}
           alt=""
           width={iconSize}
           height={iconSize}
           loading="lazy"
-          className="flex-shrink-0 rounded-[4px] ring-1 ring-black/50"
+          className="rounded-[2px] ring-1 ring-black/40 flex-shrink-0"
           style={{ width: iconSize, height: iconSize }}
-          onError={(e) => { (e.currentTarget as HTMLImageElement).style.visibility = "hidden"; }}
+          onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }}
         />
-      ) : (
-        <span className="flex-shrink-0 rounded-[4px]" style={{ width: iconSize, height: iconSize, background: base, opacity: 0.6 }} aria-hidden />
       )}
-      <span className="truncate min-w-0 flex-1">{character.name}</span>
+      {/* Icon + name center together as one unit; min-w-0 keeps long
+          names truncating instead of blowing out the slot. */}
+      <span className="truncate min-w-0">{character.name}</span>
       {showRemove && (
         <span
           role="button"
-          aria-label={`Remove ${character.name}`}
+          aria-label="Remove from slot"
           onClick={(e) => { e.stopPropagation(); onRemove?.(); }}
-          className="-mr-0.5 flex-shrink-0 rounded px-0.5 text-[13px] leading-none text-[var(--rs-muted)] opacity-0 transition group-hover:opacity-100 hover:text-white"
+          className="opacity-0 group-hover:opacity-90 transition text-[10px] leading-none -mr-0.5 flex-shrink-0"
         >
           ×
         </span>
@@ -115,12 +116,13 @@ export function CharacterChip({
 }
 
 /**
- * Empty slot: a quiet dashed outline that brightens on hover. Hidden in
- * raider (read-only) view.
+ * Empty slot placeholder — soft green like the spreadsheet's blank rows.
+ * Fills the slot width so it stacks consistently with CharacterChip.
+ * Hidden entirely when the page is in raider (read-only) view.
  */
 export function EmptySlot({
   onClick,
-  label = "Assign",
+  label = "+ add",
   size = "md",
 }: {
   onClick: () => void;
@@ -128,18 +130,17 @@ export function EmptySlot({
   size?: "sm" | "md";
 }) {
   const { readOnly } = useViewMode();
-  const h = size === "sm" ? "h-7 text-[12px]" : "h-8 text-[12.5px]";
-  if (readOnly) {
-    return <span className={`flex w-full items-center justify-center text-[var(--rs-faint)] ${h}`} aria-label="Empty">—</span>;
-  }
+  if (readOnly) return null;
+  const pad = size === "sm" ? "px-2 py-1" : "px-2.5 py-[5px]";
+  const txt = size === "sm" ? "text-[12px]" : "text-[13px]";
   return (
     <button
       type="button"
       onClick={onClick}
-      className={`flex w-full items-center justify-center gap-1 rounded-lg border border-dashed border-[var(--rs-line-strong)] text-[var(--rs-faint)] transition hover:border-[var(--rs-gold)]/60 hover:bg-[var(--rs-gold)]/[0.06] hover:text-[var(--rs-gold)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--rs-gold)] ${h}`}
+      className={`flex w-full items-center justify-center italic text-neutral-700 hover:text-vermillion-700 hover:brightness-110 transition rounded-[4px] border border-dashed border-emerald-900/50 leading-snug ${pad} ${txt}`}
+      style={{ background: "#c4dd96" }}
     >
-      <span aria-hidden className="text-[13px] leading-none">+</span>
-      {label.replace(/^\+\s*/, "")}
+      {label}
     </button>
   );
 }

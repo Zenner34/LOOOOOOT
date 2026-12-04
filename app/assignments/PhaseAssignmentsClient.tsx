@@ -32,11 +32,11 @@ import {
 import { Calendar, ChevronDown, HeartPulse, Inbox, Pencil, Plus, Search, Shield, Swords, Users, X } from "@/app/components/ui/Icon";
 import { ClassIcon } from "@/app/components/ClassIcon";
 import { RosterSpecsModal } from "./RosterSpecsModal";
-import { classTextColor, type AssignableCharacter } from "./CharacterChip";
-import { GroupSetup } from "./GroupSetup";
+import { classTextColor, type AssignableCharacter } from "./LiveChip";
+import { LiveGroupSetup } from "./LiveGroupSetup";
 import { RaidBuffsCard } from "./RaidBuffsCard";
-import { TankHealersCard } from "./TankHealersCard";
-import { RosterSidebar } from "./RosterSidebar";
+import { LiveTankHealersCard } from "./LiveTankHealersCard";
+import { LiveRosterSidebar } from "./LiveRosterSidebar";
 import { SaveIndicator, ViewModeToggle, type SavingState } from "./SheetChrome";
 import { HighlightProvider, useHighlight } from "./HighlightContext";
 import { ViewModeProvider, EditOnly } from "./ViewModeContext";
@@ -324,7 +324,7 @@ export default function PhaseAssignmentsClient({
                   <aside className="min-w-0">
                     <div className="space-y-3 lg:sticky lg:top-[4.5rem]">
                       <MemberSpotlightPicker characters={characters} />
-                      <GroupSetup
+                      <LiveGroupSetup
                         data={data}
                         setData={d => setData(d as PhaseAssignmentData)}
                         characters={characters}
@@ -332,7 +332,7 @@ export default function PhaseAssignmentsClient({
                         groupCount={groupCount}
                         title="Groups"
                       />
-                      <RosterSidebar teamRosterChars={characters} raidSize={meta.size} />
+                      <LiveRosterSidebar teamRosterChars={characters} raidSize={meta.size} />
                     </div>
                   </aside>
 
@@ -343,7 +343,7 @@ export default function PhaseAssignmentsClient({
                       characters={characters}
                       charsById={charsById}
                     />
-                    <TankHealersCard
+                    <LiveTankHealersCard
                       data={data}
                       setData={d => setData(d as PhaseAssignmentData)}
                       characters={characters}
@@ -469,7 +469,7 @@ function RaidHeader({
   const past = !isUpcoming(meta, today);
 
   return (
-    <header className="sheet-panel !px-5 !py-4">
+    <header className="rs-panel !px-5 !py-4">
       <div className="flex flex-wrap items-start gap-x-6 gap-y-3">
         <div className="min-w-0 flex-1">
           <h1 className="font-display text-[28px] font-semibold leading-tight tracking-wide text-[var(--rs-text)] sm:text-[32px]">
@@ -649,7 +649,7 @@ function PastRaidsMenu({
 
 function NoRaids({ admin, onCreate }: { admin: boolean; onCreate: () => void }) {
   return (
-    <div className="sheet-panel px-6 py-14 text-center">
+    <div className="rs-panel px-6 py-14 text-center">
       <Inbox size={28} className="mx-auto mb-3 text-neutral-600" aria-hidden />
       <h2 className="text-lg font-semibold text-neutral-100">
         {admin ? "No upcoming raids — create one" : "No raids posted yet"}
@@ -670,7 +670,7 @@ function NoRaids({ admin, onCreate }: { admin: boolean; onCreate: () => void }) 
 
 function EmptyRoster({ admin, onImport }: { admin: boolean; onImport: () => void }) {
   return (
-    <div className="sheet-panel px-6 py-14 text-center">
+    <div className="rs-panel px-6 py-14 text-center">
       <Inbox size={28} className="mx-auto mb-3 text-neutral-600" aria-hidden />
       <h2 className="text-lg font-semibold text-neutral-100">
         {admin ? "Import the Raid-Helper comp to fill this raid" : "This raid's roster isn't posted yet"}

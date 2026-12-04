@@ -19,7 +19,7 @@ export async function generateMetadata({ params }: { params: { slug: string } })
   const raid = raids.find(r => r.slug === slug);
   if (!raid) return {};
   const title = `${raidDisplayTitle(raid.meta)} — ${raidLongDate(raid.meta.date)}`;
-  const description = `Rising Sun ${raid.meta.size}-man raid assignments: groups, buffs, cooldowns, and tanks.`;
+  const description = `and he say me i noob LOL ${raid.meta.size}-man raid assignments: groups, buffs, cooldowns, and tanks.`;
   return { title, description, openGraph: { title, description } };
 }
 

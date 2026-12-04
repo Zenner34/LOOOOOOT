@@ -4,7 +4,7 @@ import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { matchesEligibility, type Eligibility } from "@/lib/assignments";
 import {
-  RAID_BUFF_COLUMNS,
+  raidBuffColumns,
   type RaidBuffColumn,
   type RaidBuffPick,
   type RaidBuffPicks,
@@ -12,7 +12,7 @@ import {
 } from "@/lib/raid-buffs";
 import { ArrowRight, ChevronDown, Shield, TriangleAlert } from "@/app/components/ui/Icon";
 import { Tooltip } from "@/app/components/ui/Tooltip";
-import { CharacterChip, EmptySlot, type AssignableCharacter } from "./CharacterChip";
+import { CharacterChip, EmptySlot, type AssignableCharacter } from "./LiveChip";
 import { CharacterPicker } from "./CharacterPicker";
 import { EditOnly, useViewMode } from "./ViewModeContext";
 
@@ -37,12 +37,14 @@ export function RaidBuffsCard({
   charsById: Map<number, AssignableCharacter>;
 }) {
   const [open, setOpen] = useState(true);
+  // Cooldown rows follow the roster: one per druid / priest / warlock.
+  const columns = useMemo(() => raidBuffColumns(characters.map(c => c.class)), [characters]);
 
-  const totalSlots = RAID_BUFF_COLUMNS.reduce(
+  const totalSlots = columns.reduce(
     (n, c) => n + c.rows.reduce((m, r) => m + (r.target ? 2 : 1), 0),
     0,
   );
-  const filledSlots = RAID_BUFF_COLUMNS.reduce(
+  const filledSlots = columns.reduce(
     (n, c) => n + c.rows.reduce((m, r) => m + filledCount(r, picks[r.id], charsById), 0),
     0,
   );
@@ -65,7 +67,7 @@ export function RaidBuffsCard({
   }
 
   return (
-    <section id="buffs" aria-labelledby="buffs-title" className="sheet-panel scroll-mt-20">
+    <section id="buffs" aria-labelledby="buffs-title" className="rs-panel scroll-mt-20">
       <div className="flex items-center gap-3">
         <button
           type="button"
@@ -74,7 +76,7 @@ export function RaidBuffsCard({
           aria-expanded={open}
         >
           <Shield size={17} className="flex-shrink-0 text-[var(--rs-gold)]" aria-hidden />
-          <h2 id="buffs-title" className="navy-head truncate">Buffs, debuffs &amp; cooldowns</h2>
+          <h2 id="buffs-title" className="rs-title truncate">Buffs, debuffs &amp; cooldowns</h2>
           <Progress done={filledSlots} total={totalSlots} />
         </button>
         <EditOnly>
@@ -100,7 +102,7 @@ export function RaidBuffsCard({
 
       {open && (
         <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2 min-[1400px]:grid-cols-3">
-          {RAID_BUFF_COLUMNS.map(col => (
+          {columns.map(col => (
             <BuffColumn
               key={col.key}
               column={col}
@@ -164,7 +166,7 @@ function BuffColumn({
       <header className="flex items-center justify-between gap-2 border-b border-[var(--rs-line)] px-3.5 py-2.5">
         <h3 className="text-[14px] font-semibold text-[var(--rs-text)]">{column.title}</h3>
         <span className={`rounded-md px-1.5 py-0.5 text-[11px] tabular-nums ${
-          filled === column.rows.length ? "bg-emerald-400/10 text-emerald-300" : "bg-white/[0.05] text-[var(--rs-muted)]"
+          column.rows.length > 0 && filled === column.rows.length ? "bg-emerald-400/10 text-emerald-300" : "bg-white/[0.05] text-[var(--rs-muted)]"
         }`}>
           {filled}/{column.rows.length}
         </span>
@@ -180,6 +182,9 @@ function BuffColumn({
             align={align}
             onSet={patch => onSet(row.id, patch)}
           />
+        ))}
+        {column.notes?.map(note => (
+          <li key={note} className="px-2 py-2 text-[12px] text-[var(--rs-faint)]">{note}</li>
         ))}
       </ul>
     </section>

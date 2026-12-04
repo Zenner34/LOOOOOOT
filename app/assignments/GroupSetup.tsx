@@ -66,22 +66,23 @@ export function GroupSetup<T extends GroupsData>({
   }
 
   return (
-    <section className="sheet-panel !p-3">
-      <div className="mb-2.5 flex items-baseline justify-between px-0.5">
-        <h2 className="navy-head">{title}</h2>
-        <span className="text-[12px] tabular-nums text-[var(--rs-muted)]">{allRosterIds.size} placed</span>
+    <div
+      className="sheet-panel"
+    >
+      <div
+        className="navy-head mb-2"
+      >
+        {title}
       </div>
       <div className="grid grid-cols-2 gap-2">
         {groupKeys.map(g => {
           const filled = data.groups[g] ?? [];
           const slots: Array<number | null> = [...filled];
           while (slots.length < 5) slots.push(null);
-          const count = filled.filter(id => id > 0).length;
           return (
-            <div key={g} className="flex min-w-0 flex-col gap-1 rounded-xl border border-[var(--rs-line)] bg-[var(--rs-raised)] p-1.5">
+            <div key={g} className="flex flex-col gap-[3px]">
               <div className="cell-head">
-                <span>Group {g}</span>
-                <span className="tabular-nums text-[11px] text-[var(--rs-faint)]">{count}/5</span>
+                Group {g}
               </div>
               {slots.map((charId, idx) => {
                 const slotKey = `${g}:${idx}`;
@@ -102,7 +103,6 @@ export function GroupSetup<T extends GroupsData>({
                     ) : (
                       <EmptySlot
                         size="sm"
-                        label="Add"
                         onClick={() => setOpenSlot(prev => prev === slotKey ? null : slotKey)}
                       />
                     )}
@@ -122,6 +122,6 @@ export function GroupSetup<T extends GroupsData>({
           );
         })}
       </div>
-    </section>
+    </div>
   );
 }
