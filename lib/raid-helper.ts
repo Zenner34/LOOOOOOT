@@ -11,6 +11,7 @@
 // AssignSection machinery as the old sheet.
 
 import { pruneRaidBuffs, sanitizeRaidBuffs, type RaidBuffPicks } from "./raid-buffs";
+import { GROUP_KEYS, MAX_GROUPS, sanitizeRaidMeta, type GroupKey, type RaidMeta } from "./raids";
 import {
   defaultBuffs,
   defaultTankAssignments,
@@ -663,28 +664,20 @@ export function autoFillBossSheet(
  * healers leave their slot open.
  */
 export function autoFillTankRows(data: PhaseAssignmentData): PhaseAssignmentData {
-  const members = data.members;
-  const h = tankHierarchy(members); // [G2 feral/pwar, G1 feral/pwar, rest...]
-  const pala = members.find(m => m.spec === "Protection Paladin")?.id ?? null;
-  const rest = h.slice(2);
-  const tankFor = (i: number): number | null => {
-    if (i === 0) return h[0] ?? pala;
-    if (i === 1) return h[1] ?? pala;
-    return pala ?? rest[i - 2] ?? null;
-  };
-
-  const restoShams = members.filter(m => m.spec === "Restoration Shaman");
-  const g5Sham = restoShams.find(m => m.group === 5) ?? restoShams[0] ?? null;
-  const otherSham = restoShams.find(m => m.id !== g5Sham?.id) ?? null;
-  const priests = members.filter(m => m.className === "Priest" && m.role === "heal");
-  const hpal = members.find(m => m.spec === "Holy Paladin") ?? null;
-  const firstHeal = [g5Sham, priests[0], otherSham, otherSham, priests[1], priests[1]];
+  // Generic for any comp: the raid's tanks (as imported — role "tank"),
+  // in group/slot order, take the tank rows top-down; rows beyond the
+  // number of tanks stay empty. Healers are dealt out one per tank, in
+  // the same order, wrapping if there are more tanks than healers.
+  const order = (m: PhaseMember) => (m.group || 99) * 10 + (m.slot || 9);
+  const byComp = [...data.members].sort((x, y) => order(x) - order(y));
+  const tanks = byComp.filter(m => m.role === "tank");
+  const healers = byComp.filter(m => m.role === "heal");
 
   const rows = (data.tankAssignments ?? defaultTankAssignments()).map((row, i) => {
-    const tankId = tankFor(i);
-    const healerIds = tankId ? [firstHeal[i]?.id ?? 0, hpal?.id ?? 0] : [];
-    while (healerIds.length && healerIds[healerIds.length - 1] === 0) healerIds.pop();
-    return { ...row, tankId, healerIds };
+    const tank = tanks[i];
+    if (!tank) return { ...row, tankId: null, healerIds: [] };
+    const healer = healers.length ? healers[i % healers.length] : null;
+    return { ...row, tankId: tank.id, healerIds: healer ? [healer.id] : [] };
   });
   return { ...data, tankAssignments: rows };
 }
@@ -740,7 +733,7 @@ export type PhaseMember = {
   /** Canonical spec key from lib/specs.ts ("Feral Druid (DPS)"). */
   spec: string;
   role: Role;
-  /** Discord comp group 1-5 (0 when the export put them outside G1-5). */
+  /** Comp group 1-8 (0 when outside the raid's groups). */
   group: number;
   /** Slot 1-5 within the group. */
   slot: number;
@@ -763,9 +756,12 @@ export type PhaseBossSheet = {
  * `bossSheets` keyed by PhaseBossSlug.
  */
 export type PhaseAssignmentData = {
-  groups: Record<"1" | "2" | "3" | "4" | "5", number[]>;
+  /** Always carries keys "1"-"8"; a 20-man raid only uses 1-4. */
+  groups: Record<GroupKey, number[]>;
   buffs: AssignSection[];
   bosses: Record<string, never>;
+  /** Title / date / size — set on raid sheets (slug "raid-…"). */
+  meta?: RaidMeta;
   tankAssignments?: TankAssignment[];
   members: PhaseMember[];
   bossSheets: Partial<Record<PhaseBossSlug, PhaseBossSheet>>;
@@ -783,11 +779,15 @@ export type PhaseAssignmentData = {
   memberIdSeq?: number;
 };
 
+export function emptyGroups(): Record<GroupKey, number[]> {
+  return Object.fromEntries(GROUP_KEYS.map(k => [k, [] as number[]])) as Record<GroupKey, number[]>;
+}
+
 export function emptyPhaseData(): PhaseAssignmentData {
   const bossSheets: Partial<Record<PhaseBossSlug, PhaseBossSheet>> = {};
   for (const b of PHASE_BOSSES) bossSheets[b.slug] = { sections: [] };
   return {
-    groups: { "1": [], "2": [], "3": [], "4": [], "5": [] },
+    groups: emptyGroups(),
     buffs: defaultBuffs(),
     bosses: {},
     tankAssignments: defaultTankAssignments(),
@@ -862,10 +862,9 @@ export function hydratePhaseData(raw: unknown): PhaseAssignmentData {
   const d = raw as Record<string, unknown>;
 
   const g = (d.groups && typeof d.groups === "object" ? d.groups : {}) as Record<string, unknown>;
-  const groups: PhaseAssignmentData["groups"] = {
-    "1": numArr(g["1"]), "2": numArr(g["2"]), "3": numArr(g["3"]),
-    "4": numArr(g["4"]), "5": numArr(g["5"]),
-  };
+  const groups = emptyGroups();
+  for (const k of GROUP_KEYS) groups[k] = numArr(g[k]);
+  const meta = sanitizeRaidMeta(d.meta) ?? undefined;
 
   const buffs = sanitizeSections(d.buffs);
 
@@ -941,6 +940,7 @@ export function hydratePhaseData(raw: unknown): PhaseAssignmentData {
       : [],
     bossSheets,
     raidBuffs: sanitizeRaidBuffs(d.raidBuffs),
+    ...(meta ? { meta } : {}),
     importedAt: typeof d.importedAt === "string" ? d.importedAt : undefined,
     raidTitle: typeof d.raidTitle === "string" ? d.raidTitle : undefined,
     memberIdSeq: isNum(d.memberIdSeq) ? d.memberIdSeq : undefined,
@@ -1029,6 +1029,8 @@ export type ParsedImport = {
   groups: PhaseAssignmentData["groups"];
   raidTitle?: string;
   warnings: string[];
+  /** Groups in the source comp (export's groupCount, else highest used). */
+  groupCount: number;
 };
 
 /**
@@ -1091,8 +1093,8 @@ export function parseRaidHelperExport(text: string): ParsedImport {
 
     const group = Number(rawSlot?.groupNumber) || 0;
     const slot = Number(rawSlot?.slotNumber) || 0;
-    if (group < 1 || group > 5) {
-      warnings.push(`"${name}" is in group ${group || "?"} — outside Groups 1-5, kept on the roster but left out of the group grid.`);
+    if (group < 1 || group > MAX_GROUPS) {
+      warnings.push(`"${name}" is in group ${group || "?"} — outside Groups 1-${MAX_GROUPS}, kept on the roster but left out of the group grid.`);
     }
 
     members.push({
@@ -1101,7 +1103,7 @@ export function parseRaidHelperExport(text: string): ParsedImport {
       className: SPEC_BY_KEY[spec].class,
       spec,
       role,
-      group: group >= 1 && group <= 5 ? group : 0,
+      group: group >= 1 && group <= MAX_GROUPS ? group : 0,
       slot,
       confirmed: rawSlot?.isConfirmed !== "unconfirmed",
       rhSpecName: specName,
@@ -1129,8 +1131,8 @@ export function parseRaidHelperExport(text: string): ParsedImport {
   members.sort((a, b) => (a.group || 9) - (b.group || 9) || a.slot - b.slot || a.name.localeCompare(b.name));
   members.forEach((m, i) => { m.id = i + 1; });
 
-  const groups: PhaseAssignmentData["groups"] = { "1": [], "2": [], "3": [], "4": [], "5": [] };
-  for (const g of ["1", "2", "3", "4", "5"] as const) {
+  const groups = emptyGroups();
+  for (const g of GROUP_KEYS) {
     // Declared slots first, slot-less stragglers last — so a missing
     // slotNumber never displaces someone from their Discord position.
     const inGroup = members
@@ -1151,7 +1153,13 @@ export function parseRaidHelperExport(text: string): ParsedImport {
     ? ((root as { title: string }).title || undefined)
     : undefined;
 
-  return { members, groups, raidTitle, warnings };
+  // Raid-Helper's comp tool says how many groups it was built with
+  // (4 = 20-man, 8 = 40-man) — used to suggest the raid size.
+  const rawCount = Number((root as { groupCount?: unknown })?.groupCount);
+  const usedGroups = Math.max(0, ...members.map(m => m.group));
+  const groupCount = Number.isFinite(rawCount) && rawCount > 0 ? rawCount : usedGroups;
+
+  return { members, groups, raidTitle, warnings, groupCount };
 }
 
 /* ────────────────────────────────────────────────────────────────────
@@ -1192,13 +1200,9 @@ export function prunePhaseData(data: PhaseAssignmentData): PhaseAssignmentData {
 
   return {
     ...data,
-    groups: {
-      "1": data.groups["1"].map(id => (ok(id) ? id : 0)),
-      "2": data.groups["2"].map(id => (ok(id) ? id : 0)),
-      "3": data.groups["3"].map(id => (ok(id) ? id : 0)),
-      "4": data.groups["4"].map(id => (ok(id) ? id : 0)),
-      "5": data.groups["5"].map(id => (ok(id) ? id : 0)),
-    },
+    groups: Object.fromEntries(
+      GROUP_KEYS.map(k => [k, (data.groups[k] ?? []).map(id => (ok(id) ? id : 0))]),
+    ) as Record<GroupKey, number[]>,
     buffs: data.buffs.map(pruneSection),
     tankAssignments: data.tankAssignments?.map(t => {
       // Healer slots are positional (0 = deliberately empty column), so
@@ -1227,7 +1231,13 @@ export function prunePhaseData(data: PhaseAssignmentData): PhaseAssignmentData {
  *   4. Buff auto-fill runs over the new roster (only empty rows are
  *      touched; per-caster blocks regenerate as they always have).
  */
-export function applyImport(prev: PhaseAssignmentData, parsed: ParsedImport): PhaseAssignmentData {
+export function applyImport(
+  prev: PhaseAssignmentData,
+  parsed: ParsedImport,
+  /** Groups this raid has (4 for 20-man, 8 for 40-man). Raiders in a
+   *  higher group stay on the roster but leave the group grid. */
+  groupCount: number = MAX_GROUPS,
+): PhaseAssignmentData {
   // An import WIPES the night and rebuilds it from the paste alone —
   // no assignments, buff picks, or notes carry over. (Predictability
   // beats preservation: picks left over from the previous comp were
@@ -1240,7 +1250,7 @@ export function applyImport(prev: PhaseAssignmentData, parsed: ParsedImport): Ph
   const members: PhaseMember[] = parsed.members.map((m, i) => {
     const id = base + i + 1;
     idMap.set(m.id, id);
-    return { ...m, id };
+    return m.group > groupCount ? { ...m, id, group: 0, slot: 0 } : { ...m, id };
   });
 
   const remapGroup = (ids: number[]) => ids.map(id => idMap.get(id) ?? 0);
@@ -1251,13 +1261,11 @@ export function applyImport(prev: PhaseAssignmentData, parsed: ParsedImport): Ph
   return recomputeAutoAssignments({
     ...fresh,
     members,
-    groups: {
-      "1": remapGroup(parsed.groups["1"]),
-      "2": remapGroup(parsed.groups["2"]),
-      "3": remapGroup(parsed.groups["3"]),
-      "4": remapGroup(parsed.groups["4"]),
-      "5": remapGroup(parsed.groups["5"]),
-    },
+    groups: Object.fromEntries(
+      GROUP_KEYS.map((k, i) => [k, i < groupCount ? remapGroup(parsed.groups[k] ?? []) : []]),
+    ) as Record<GroupKey, number[]>,
+    // The raid's own details survive a re-import.
+    ...(prev.meta ? { meta: prev.meta } : {}),
     raidTitle: parsed.raidTitle,
     importedAt: new Date().toISOString(),
     memberIdSeq: base + members.length,

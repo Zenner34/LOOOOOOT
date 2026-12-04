@@ -10,14 +10,27 @@ import {
   emptyPhaseData,
   hydratePhaseData,
   parseRaidHelperExport,
-  PHASE_DAYS,
-  phaseDaySlug,
   type ParsedImport,
   type PhaseAssignmentData,
-  type PhaseDayKey,
 } from "@/lib/raid-helper";
+import {
+  compareRaids,
+  defaultRaidDate,
+  GROUP_KEYS,
+  groupCountFor,
+  isRaidDate,
+  isUpcoming,
+  raidDisplayTitle,
+  raidLongDate,
+  raidShortDate,
+  raidWeekday,
+  usefulImportTitle,
+  type GroupKey,
+  type RaidMeta,
+  type RaidSize,
+} from "@/lib/raids";
 import { PageHeader } from "@/app/components/ui/PageHeader";
-import { Calendar, Inbox, Pencil, Plus, Search, X } from "@/app/components/ui/Icon";
+import { Calendar, ChevronDown, Inbox, Pencil, Plus, Search, X } from "@/app/components/ui/Icon";
 import { RosterSpecsModal } from "./RosterSpecsModal";
 import { type AssignableCharacter } from "./CharacterChip";
 import { GroupSetup } from "./GroupSetup";
@@ -28,76 +41,82 @@ import { SaveIndicator, ViewModeToggle, type SavingState } from "./SheetChrome";
 import { HighlightProvider, useHighlight } from "./HighlightContext";
 import { ViewModeProvider, EditOnly } from "./ViewModeContext";
 import { CLASS_COLOR } from "@/lib/specs";
+import type { RaidRecord } from "./loadRaids";
+
+type RaidData = PhaseAssignmentData & { meta: RaidMeta };
 
 /**
- * The live assignment sheets — one independent sheet per raid
- * night (Tue / Thu / Sun). Standalone: each day's roster comes from a
- * pasted Raid-Helper composition export, not the Character table.
- * Importing or resetting one day never touches the others; each day
- * saves to its own PhaseSheet row.
+ * The live assignment sheet — one tab per raid. Admins create a raid
+ * (20- or 40-man, title, date), usually straight from a pasted
+ * Raid-Helper composition export. Each raid saves to its own PhaseSheet
+ * row; upcoming raids are tabs, past ones sit under "Past raids"
+ * (admins only — the server never sends them to anyone else).
  */
 export default function PhaseAssignmentsClient({
-  rawByDay,
+  raids,
+  today,
   admin,
-  initialDay,
+  initialSlug,
 }: {
-  rawByDay: Record<PhaseDayKey, unknown>;
+  raids: RaidRecord[];
+  today: string;
   admin: boolean;
-  initialDay: PhaseDayKey;
+  initialSlug: string | null;
 }) {
-  const [day, setDay] = useState<PhaseDayKey>(initialDay);
-  const [dataByDay, setDataByDay] = useState<Record<PhaseDayKey, PhaseAssignmentData>>(() => {
-    const out = {} as Record<PhaseDayKey, PhaseAssignmentData>;
-    for (const d of PHASE_DAYS) out[d.key] = hydratePhaseData(rawByDay[d.key]);
+  const [dataBySlug, setDataBySlug] = useState<Record<string, RaidData>>(() => {
+    const out: Record<string, RaidData> = {};
+    for (const r of raids) out[r.slug] = { ...hydratePhaseData(r.data), meta: r.meta };
     return out;
   });
+  const [active, setActive] = useState<string | null>(
+    initialSlug && dataBySlug[initialSlug] ? initialSlug : null,
+  );
   const [savingState, setSavingState] = useState<SavingState>("idle");
-  const [importOpen, setImportOpen] = useState(false);
+  const [modal, setModal] = useState<null | "create" | "edit" | "import">(null);
   const [specsOpen, setSpecsOpen] = useState(false);
 
-  // Per-day snapshots of the last persisted state — seeded from the
-  // hydrated initial states (NOT fresh hydrate calls, which would mint
-  // different section ids), so hydration diffs don't save until the
+  // Per-raid snapshots of the last persisted state — seeded from the
+  // hydrated initial states, so hydration diffs don't save until the
   // admin actually edits something.
-  const lastSavedRef = useRef<Record<PhaseDayKey, string> | null>(null);
+  const lastSavedRef = useRef<Record<string, string> | null>(null);
   if (lastSavedRef.current === null) {
-    const snap = {} as Record<PhaseDayKey, string>;
-    for (const d of PHASE_DAYS) snap[d.key] = JSON.stringify(dataByDay[d.key]);
+    const snap: Record<string, string> = {};
+    for (const [slug, d] of Object.entries(dataBySlug)) snap[slug] = JSON.stringify(d);
     lastSavedRef.current = snap;
   }
 
-  // Debounced coarse save, one PUT per dirty day. Edits normally touch
-  // only the active day, but diffing every day means a pending save
-  // never gets dropped by switching tabs mid-debounce. Saves are
-  // serialized through a promise chain, and each run re-reads the
-  // LATEST state via the ref — so a slow earlier PUT can never land
-  // after (or race past) a newer one and leave the server stale.
-  const dataByDayRef = useRef(dataByDay);
-  dataByDayRef.current = dataByDay;
+  // Debounced coarse save, one PUT per dirty raid. Saves are serialized
+  // through a promise chain and each run re-reads the LATEST state via
+  // the ref, so a slow earlier PUT can never land after a newer one.
+  const dataRef = useRef(dataBySlug);
+  dataRef.current = dataBySlug;
   const saveChainRef = useRef<Promise<void>>(Promise.resolve());
   useEffect(() => {
     if (!admin) return;
     const snaps = lastSavedRef.current!;
-    const dirty = PHASE_DAYS.map(d => d.key)
-      .filter(k => JSON.stringify(dataByDay[k]) !== snaps[k]);
-    if (dirty.length === 0) { setSavingState("idle"); return; }
+    const isDirty = (slug: string, d: RaidData) => JSON.stringify(d) !== snaps[slug];
+    if (!Object.entries(dataBySlug).some(([k, d]) => isDirty(k, d))) { setSavingState("idle"); return; }
     setSavingState("saving");
     const t = setTimeout(() => {
       saveChainRef.current = saveChainRef.current.then(async () => {
-        const current = dataByDayRef.current;
-        const dirtyNow = PHASE_DAYS.map(d => d.key)
-          .filter(k => JSON.stringify(current[k]) !== snaps[k]);
+        const dirtyNow = Object.entries(dataRef.current).filter(([k, d]) => isDirty(k, d));
         if (dirtyNow.length === 0) return;
         try {
-          for (const k of dirtyNow) {
-            const json = JSON.stringify(current[k]);
+          for (const [slug, d] of dirtyNow) {
+            const json = JSON.stringify(d);
             const r = await fetch("/api/phase-sheets", {
               method: "PUT",
               headers: { "content-type": "application/json" },
-              body: JSON.stringify({ slug: phaseDaySlug(k), data: current[k] }),
+              body: JSON.stringify({ slug, data: d }),
             });
+            if (r.status === 404) {
+              // Deleted in another tab/browser — stop retrying it.
+              snaps[slug] = json;
+              toast.error(`"${raidDisplayTitle(d.meta)}" was deleted elsewhere — reload to refresh the tabs.`);
+              continue;
+            }
             if (!r.ok) throw new Error("save failed");
-            snaps[k] = json;
+            snaps[slug] = json;
           }
           setSavingState("saved");
           setTimeout(() => setSavingState(curr => (curr === "saved" ? "idle" : curr)), 1200);
@@ -108,27 +127,39 @@ export default function PhaseAssignmentsClient({
       });
     }, 600);
     return () => clearTimeout(t);
-  }, [dataByDay, admin]);
+  }, [dataBySlug, admin]);
 
-  const data = dataByDay[day];
+  // Tabs: upcoming raids in date order. Past raids (admins only) go in a
+  // menu — but the one being viewed stays visible as a tab.
+  const ordered = useMemo(
+    () => Object.entries(dataBySlug)
+      .map(([slug, d]) => ({ slug, meta: d.meta, count: d.members.length }))
+      .sort((a, b) => compareRaids(a.meta, b.meta)),
+    [dataBySlug],
+  );
+  const upcoming = ordered.filter(r => isUpcoming(r.meta, today));
+  const past = ordered.filter(r => !isUpcoming(r.meta, today)).reverse();
+  const tabs = active && !upcoming.some(r => r.slug === active)
+    ? [...ordered.filter(r => r.slug === active), ...upcoming]
+    : upcoming;
+
+  const data = active ? dataBySlug[active] ?? null : null;
+  const meta = data?.meta ?? null;
+  const groupCount = meta ? groupCountFor(meta.size) : 4;
+
+  function switchRaid(slug: string) {
+    setActive(slug);
+    // Each raid owns its URL; swap the path without a server round-trip.
+    try { window.history.replaceState(null, "", `/assignments/${slug}`); } catch {}
+  }
+
   function setData(next: PhaseAssignmentData) {
-    setDataByDay(prev => ({ ...prev, [day]: next }));
+    if (!active) return;
+    setDataBySlug(prev => ({ ...prev, [active]: { ...next, meta: prev[active].meta } }));
   }
 
-  function switchDay(k: PhaseDayKey) {
-    setDay(k);
-    // Each night owns its URL; swap the path without a server
-    // round-trip (all three sheets are already loaded).
-    try {
-      window.history.replaceState(null, "", `/assignments/${k}`);
-    } catch {}
-  }
-
-  // The imported roster viewed through the same lens as the old sheet's
-  // characters — every shared card (chips, pickers, buffs, tanks) works
-  // on this shape unchanged.
   const characters = useMemo<AssignableCharacter[]>(
-    () => data.members.map(m => ({
+    () => (data?.members ?? []).map(m => ({
       id: m.id,
       name: m.name,
       class: m.className,
@@ -139,31 +170,83 @@ export default function PhaseAssignmentsClient({
       playerName: null,
       group: m.group,
     })),
-    [data.members],
+    [data?.members],
   );
   const charsById = useMemo(() => new Map(characters.map(c => [c.id, c])), [characters]);
   const rosterIds = useMemo(() => characters.map(c => c.id), [characters]);
 
-  const dayMeta = PHASE_DAYS.find(d => d.key === day)!;
-
-  function handleImport(targetDay: PhaseDayKey, parsed: ParsedImport) {
-    setDataByDay(prev => ({ ...prev, [targetDay]: applyImport(prev[targetDay], parsed) }));
-    setImportOpen(false);
-    if (targetDay !== day) switchDay(targetDay);
-    const label = PHASE_DAYS.find(d => d.key === targetDay)!.label;
-    toast.success(`${label}: imported ${parsed.members.length} raiders — tanks set; assign buffs, debuffs & cooldowns below.`);
+  async function createRaid(next: RaidMeta, parsed: ParsedImport | null) {
+    const base = { ...emptyPhaseData(), meta: next };
+    const raid: RaidData = parsed
+      ? { ...applyImport(base, parsed, groupCountFor(next.size)), meta: next }
+      : base;
+    const r = await fetch("/api/phase-sheets", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ data: raid }),
+    });
+    if (!r.ok) {
+      const j = await r.json().catch(() => ({}));
+      throw new Error(j.error ?? "Couldn't create the raid.");
+    }
+    const { slug } = await r.json() as { slug: string };
+    lastSavedRef.current![slug] = JSON.stringify(raid);
+    setDataBySlug(prev => ({ ...prev, [slug]: raid }));
+    switchRaid(slug);
+    setModal(null);
+    toast.success(
+      parsed
+        ? `${raidDisplayTitle(next)} created — ${parsed.members.length} raiders imported.`
+        : `${raidDisplayTitle(next)} created.`,
+    );
   }
 
-  function resetDay() {
+  function saveDetails(next: RaidMeta) {
+    if (!active || !data) return;
+    setDataBySlug(prev => ({ ...prev, [active]: resizeRaid({ ...prev[active], meta: next }) }));
+    setModal(null);
+    toast.success("Raid details saved.");
+  }
+
+  function reimport(parsed: ParsedImport) {
+    if (!active || !data) return;
+    setDataBySlug(prev => ({
+      ...prev,
+      [active]: { ...applyImport(prev[active], parsed, groupCount), meta: prev[active].meta },
+    }));
+    setModal(null);
+    toast.success(`Imported ${parsed.members.length} raiders — tanks set; assign buffs, debuffs & cooldowns below.`);
+  }
+
+  async function deleteRaid() {
+    if (!active || !meta) return;
+    if (!confirm(`Delete "${raidDisplayTitle(meta)}" (${raidLongDate(meta.date)})? Its roster and every assignment go with it. This can't be undone.`)) return;
+    const r = await fetch(`/api/phase-sheets?slug=${encodeURIComponent(active)}`, { method: "DELETE" });
+    if (!r.ok) { toast.error("Couldn't delete the raid."); return; }
+    const gone = active;
+    delete lastSavedRef.current![gone];
+    const nextSlug = upcoming.find(x => x.slug !== gone)?.slug ?? null;
+    setDataBySlug(prev => {
+      const copy = { ...prev };
+      delete copy[gone];
+      return copy;
+    });
+    if (nextSlug) switchRaid(nextSlug);
+    else { setActive(null); try { window.history.replaceState(null, "", "/"); } catch {} }
+    toast.success("Raid deleted.");
+  }
+
+  function resetRoster() {
+    if (!data || !meta) return;
     const count = data.members.length;
     if (!confirm(
-      `Reset ${dayMeta.label}? This clears its roster${count ? ` (${count} raiders)` : ""}, buffs, debuffs, cooldowns, and tank assignments for that day. The other days are untouched. This can't be undone.`,
+      `Clear "${raidDisplayTitle(meta)}"? This removes its roster${count ? ` (${count} raiders)` : ""}, buffs, debuffs, cooldowns, and tank assignments. The raid tab itself stays. This can't be undone.`,
     )) return;
-    setData(emptyPhaseData());
-    toast.success(`${dayMeta.label} reset.`);
+    setData({ ...emptyPhaseData(), memberIdSeq: data.memberIdSeq });
+    toast.success("Roster cleared.");
   }
 
-  const importedStamp = data.importedAt
+  const importedStamp = data?.importedAt
     ? new Date(data.importedAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })
     : null;
 
@@ -183,132 +266,146 @@ export default function PhaseAssignmentsClient({
             <PageHeader
               eyebrow="Raid"
               title="Assignments"
-              subtitle="One roster per raid night, imported straight from the Raid-Helper comp. Find your night, your group, your buffs, and your tank assignments."
+              subtitle="Pick your raid below to find your group, your buffs, and your tank assignments."
             />
 
-            {/* Day switcher + view controls */}
+            {/* Raid tabs + view controls */}
             <div className="flex flex-wrap items-center gap-3 justify-between">
-              <DayTabs
-                day={day}
-                dataByDay={dataByDay}
-                onSwitch={switchDay}
-              />
-              <div className="inline-flex items-center gap-2 text-xs flex-wrap justify-end">
-                <ViewModeToggle />
-                {admin && <SaveIndicator state={savingState} />}
+              <div className="flex flex-wrap items-center gap-2">
+                {tabs.length > 0 && (
+                  <RaidTabs tabs={tabs} active={active} today={today} onSwitch={switchRaid} />
+                )}
+                <EditOnly>
+                  <button
+                    type="button"
+                    onClick={() => setModal("create")}
+                    className="btn inline-flex items-center gap-1.5"
+                  >
+                    <Plus size={14} aria-hidden /> New raid
+                  </button>
+                  {past.length > 0 && <PastRaidsMenu past={past} onPick={switchRaid} />}
+                </EditOnly>
               </div>
-            </div>
-
-            {/* Per-day action row */}
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-xs -mt-1">
-              <EditOnly>
-                <button
-                  type="button"
-                  onClick={() => setImportOpen(true)}
-                  className="btn btn-xs inline-flex items-center gap-1.5"
-                >
-                  <Plus size={12} aria-hidden />
-                  Import Raid-Helper comp
-                </button>
-                {data.members.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => setSpecsOpen(true)}
-                    className="btn-ghost btn-xs inline-flex items-center gap-1.5"
-                    title={`Fix specs, add a sub, or drop a leaver — ${dayMeta.label} only`}
-                  >
-                    <Pencil size={11} aria-hidden />
-                    Edit {dayMeta.label} roster
-                  </button>
-                )}
-              </EditOnly>
-              {importedStamp && (
-                <span className="inline-flex items-center gap-1.5 text-neutral-500">
-                  <Calendar size={11} aria-hidden />
-                  {dayMeta.label} roster imported {importedStamp}
-                  {data.raidTitle ? ` · ${data.raidTitle}` : ""}
-                </span>
-              )}
-              <EditOnly>
-                {data.members.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={resetDay}
-                    className="ml-auto inline-flex items-center gap-1 text-rose-300/80 hover:text-rose-200 transition"
-                    title={`Clear ${dayMeta.label}'s roster and assignments`}
-                  >
-                    <X size={11} aria-hidden /> Reset {dayMeta.label}
-                  </button>
-                )}
-              </EditOnly>
-            </div>
-
-            {/* Keyed by day: highlight locks, open pickers, and scroll-nav
-                state all reset cleanly when switching nights. */}
-            <HighlightProvider key={day} storageKey={`assignments.phase.${day}.lockedHighlight`}>
-              {data.members.length === 0 ? (
-                <EmptyRoster admin={admin} dayLabel={dayMeta.label} onImport={() => setImportOpen(true)} />
-              ) : (
-                <div className="grid grid-cols-12 gap-3">
-                  {/* LEFT rail — group setup (from the Discord comp) + role tallies */}
-                  <aside className="col-span-12 lg:col-span-2">
-                    {/* Sticks under the site header on desktop so the
-                        groups stay in view while scrolling; the
-                        roster starts collapsed to keep the stack short. */}
-                    <div className="space-y-3 lg:sticky lg:top-[4.5rem]">
-                      <div className="flex justify-end lg:justify-start">
-                        <MemberSpotlightPicker characters={characters} />
-                      </div>
-                      <GroupSetup
-                        data={data}
-                        setData={setData}
-                        characters={characters}
-                        charsById={charsById}
-                        title={`${dayMeta.label} Groups`}
-                      />
-                      <RosterSidebar teamRosterChars={characters} />
-                    </div>
-                  </aside>
-
-                  {/* MAIN — buffs + tank/heal */}
-                  <section className="col-span-12 lg:col-span-10 space-y-4 min-w-0">
-                    <RaidBuffsCard
-                      picks={data.raidBuffs}
-                      onChange={raidBuffs => setData({ ...data, raidBuffs })}
-                      characters={characters}
-                      charsById={charsById}
-                    />
-
-                    <TankHealersCard
-                      data={data}
-                      setData={d => setData(d as PhaseAssignmentData)}
-                      characters={characters}
-                      teamRosterIds={rosterIds}
-                      teamRosterChars={characters}
-                      charsById={charsById}
-                    />
-
-                  </section>
+              {data && (
+                <div className="inline-flex items-center gap-2 text-xs flex-wrap justify-end">
+                  <ViewModeToggle />
+                  {admin && <SaveIndicator state={savingState} />}
                 </div>
               )}
-            </HighlightProvider>
+            </div>
+
+            {!data || !meta ? (
+              <NoRaids admin={admin} onCreate={() => setModal("create")} />
+            ) : (
+              <>
+                {/* Raid title + per-raid actions */}
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-2 -mt-1">
+                  <h2 className="text-xl font-semibold tracking-tight text-neutral-100">
+                    {raidDisplayTitle(meta)}
+                  </h2>
+                  <span className="inline-flex items-center gap-1.5 text-sm text-neutral-400">
+                    <Calendar size={13} aria-hidden /> {raidLongDate(meta.date)}
+                  </span>
+                  <SizeBadge size={meta.size} />
+                  {!isUpcoming(meta, today) && (
+                    <span className="rounded-md bg-white/5 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-neutral-500">
+                      Past
+                    </span>
+                  )}
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-xs ml-auto">
+                    {importedStamp && (
+                      <span className="text-neutral-500">Roster imported {importedStamp}</span>
+                    )}
+                    <EditOnly>
+                      <button type="button" onClick={() => setModal("edit")} className="btn-ghost btn-xs inline-flex items-center gap-1">
+                        <Pencil size={11} aria-hidden /> Edit details
+                      </button>
+                      <button type="button" onClick={() => setModal("import")} className="btn-ghost btn-xs inline-flex items-center gap-1">
+                        <Plus size={11} aria-hidden /> {data.members.length ? "Re-import comp" : "Import comp"}
+                      </button>
+                      {data.members.length > 0 && (
+                        <button type="button" onClick={() => setSpecsOpen(true)} className="btn-ghost btn-xs inline-flex items-center gap-1">
+                          <Pencil size={11} aria-hidden /> Edit roster
+                        </button>
+                      )}
+                      {data.members.length > 0 && (
+                        <button type="button" onClick={resetRoster} className="text-neutral-500 hover:text-rose-200 transition">
+                          Clear roster
+                        </button>
+                      )}
+                      <button type="button" onClick={deleteRaid} className="inline-flex items-center gap-1 text-rose-300/80 hover:text-rose-200 transition">
+                        <X size={11} aria-hidden /> Delete raid
+                      </button>
+                    </EditOnly>
+                  </div>
+                </div>
+
+                {/* Keyed by raid: highlight locks and open pickers reset
+                    cleanly when switching raids. */}
+                <HighlightProvider key={active} storageKey={`assignments.raid.${active}.lockedHighlight`}>
+                  {data.members.length === 0 ? (
+                    <EmptyRoster admin={admin} onImport={() => setModal("import")} />
+                  ) : (
+                    <div className="grid grid-cols-12 gap-3">
+                      {/* LEFT rail — group setup (from the Discord comp) + role tallies */}
+                      <aside className="col-span-12 lg:col-span-2">
+                        <div className="space-y-3 lg:sticky lg:top-[4.5rem]">
+                          <div className="flex justify-end lg:justify-start">
+                            <MemberSpotlightPicker characters={characters} />
+                          </div>
+                          <GroupSetup
+                            data={data}
+                            setData={d => setData(d as PhaseAssignmentData)}
+                            characters={characters}
+                            charsById={charsById}
+                            groupCount={groupCount}
+                            title="Groups"
+                          />
+                          <RosterSidebar teamRosterChars={characters} raidSize={meta.size} />
+                        </div>
+                      </aside>
+
+                      {/* MAIN — buffs + tank/heal */}
+                      <section className="col-span-12 lg:col-span-10 space-y-4 min-w-0">
+                        <RaidBuffsCard
+                          picks={data.raidBuffs}
+                          onChange={raidBuffs => setData({ ...data, raidBuffs })}
+                          characters={characters}
+                          charsById={charsById}
+                        />
+
+                        <TankHealersCard
+                          data={data}
+                          setData={d => setData(d as PhaseAssignmentData)}
+                          characters={characters}
+                          teamRosterIds={rosterIds}
+                          teamRosterChars={characters}
+                          charsById={charsById}
+                        />
+                      </section>
+                    </div>
+                  )}
+                </HighlightProvider>
+              </>
+            )}
           </div>
         </div>
       </div>
 
-      {importOpen && (
-        <ImportModal
-          defaultDay={day}
-          dataByDay={dataByDay}
-          onClose={() => setImportOpen(false)}
-          onApply={handleImport}
-        />
+      {modal === "create" && (
+        <RaidModal mode="create" today={today} onClose={() => setModal(null)} onCreate={createRaid} />
+      )}
+      {modal === "edit" && meta && (
+        <RaidModal mode="edit" today={today} initial={meta} memberGroups={data?.members.map(m => m.group) ?? []} onClose={() => setModal(null)} onSave={saveDetails} />
+      )}
+      {modal === "import" && meta && data && (
+        <RaidModal mode="import" today={today} initial={meta} existingCount={data.members.length} onClose={() => setModal(null)} onImport={reimport} />
       )}
 
-      {specsOpen && (
+      {specsOpen && data && meta && (
         <RosterSpecsModal
           members={data.members}
-          dayLabel={dayMeta.label}
+          dayLabel={raidDisplayTitle(meta)}
           onClose={() => setSpecsOpen(false)}
           onSave={edits => {
             setData(applyRosterEdits(data, edits));
@@ -318,7 +415,7 @@ export default function PhaseAssignmentsClient({
               edits.additions.length > 0 ? `${edits.additions.length} added` : "",
               edits.removals.length > 0 ? `${edits.removals.length} removed` : "",
             ].filter(Boolean).join(", ");
-            toast.success(`${dayMeta.label}: ${bits || "roster updated"} — assignments recomputed for this night.`);
+            toast.success(`${bits || "Roster updated"} — tank assignments recomputed.`);
           }}
         />
       )}
@@ -326,54 +423,91 @@ export default function PhaseAssignmentsClient({
   );
 }
 
+/**
+ * Shrinking a 40-man to a 20-man: raiders in groups 5-8 leave the group
+ * grid (they stay on the roster, ungrouped) so nobody sits in a group
+ * the raid no longer shows.
+ */
+function resizeRaid(d: RaidData): RaidData {
+  const count = groupCountFor(d.meta.size);
+  const dropped = new Set(GROUP_KEYS.slice(count).flatMap(k => d.groups[k] ?? []));
+  if (dropped.size === 0) return d;
+  const groups = { ...d.groups };
+  for (const k of GROUP_KEYS.slice(count)) groups[k as GroupKey] = [];
+  return {
+    ...d,
+    groups,
+    members: d.members.map(m => (m.group > count ? { ...m, group: 0, slot: 0 } : m)),
+  };
+}
+
 /* ──────────────────────────────────────────────────────────────────── */
 
+function SizeBadge({ size, active }: { size: RaidSize; active?: boolean }) {
+  return (
+    <span
+      className={`rounded px-1.5 py-px text-[10px] font-bold tabular-nums leading-tight ${
+        size === 40
+          ? "bg-violet-400/15 text-violet-200 ring-1 ring-violet-300/25"
+          : active
+            ? "bg-amber-300/15 text-amber-100 ring-1 ring-amber-200/30"
+            : "bg-white/[0.06] text-neutral-300 ring-1 ring-white/10"
+      }`}
+    >
+      {size}
+    </span>
+  );
+}
+
 /**
- * Segmented raid-night switcher. Each tab shows the night plus a live
- * status badge — raider count once a comp is imported, "empty" until
- * then — so admins can see the whole week's state at a glance.
+ * Raid switcher. Each tab: weekday + date, the raid's title, a 20/40
+ * size badge, and the raider count — so two Tuesday 20-mans read as
+ * two clearly different tabs.
  */
-function DayTabs({
-  day,
-  dataByDay,
+function RaidTabs({
+  tabs,
+  active,
+  today,
   onSwitch,
 }: {
-  day: PhaseDayKey;
-  dataByDay: Record<PhaseDayKey, PhaseAssignmentData>;
-  onSwitch: (k: PhaseDayKey) => void;
+  tabs: Array<{ slug: string; meta: RaidMeta; count: number }>;
+  active: string | null;
+  today: string;
+  onSwitch: (slug: string) => void;
 }) {
   return (
     <div
       role="tablist"
-      aria-label="Raid night"
-      className="inline-flex rounded-xl border border-white/10 bg-black/30 p-1 gap-1"
+      aria-label="Raid"
+      className="inline-flex flex-wrap rounded-xl border border-white/10 bg-black/30 p-1 gap-1"
     >
-      {PHASE_DAYS.map(d => {
-        const active = d.key === day;
-        const count = dataByDay[d.key].members.length;
+      {tabs.map(t => {
+        const isActive = t.slug === active;
+        const isToday = t.meta.date === today;
         return (
           <button
-            key={d.key}
+            key={t.slug}
             role="tab"
-            aria-selected={active}
-            onClick={() => onSwitch(d.key)}
-            className={`group flex flex-col items-center gap-0.5 rounded-lg px-4 sm:px-5 py-1.5 transition min-w-[4.5rem] ${
-              active
+            aria-selected={isActive}
+            onClick={() => onSwitch(t.slug)}
+            className={`group flex flex-col items-start gap-1 rounded-lg px-3.5 py-1.5 transition min-w-[7.5rem] text-left ${
+              isActive
                 ? "text-white shadow-inner border border-[#2c5494]"
                 : "text-neutral-400 hover:text-neutral-100 hover:bg-white/[0.04] border border-transparent"
             }`}
-            style={active ? { background: "linear-gradient(180deg, #234876, #1e3a5f)", textShadow: "0 1px 0 rgba(0,0,0,0.4)" } : undefined}
+            style={isActive ? { background: "linear-gradient(180deg, #234876, #1e3a5f)", textShadow: "0 1px 0 rgba(0,0,0,0.4)" } : undefined}
           >
-            <span className="text-[13px] font-semibold leading-none">
-              <span className="sm:hidden">{d.short}</span>
-              <span className="hidden sm:inline">{d.label}</span>
+            <span className="flex w-full items-center gap-1.5 text-[11px] leading-none">
+              <span className={isActive ? "text-amber-200/90" : isToday ? "text-emerald-300/90" : "text-neutral-500"}>
+                {isToday ? "Today" : raidWeekday(t.meta.date)} · {raidShortDate(t.meta.date)}
+              </span>
+              <span className="ml-auto"><SizeBadge size={t.meta.size} active={isActive} /></span>
             </span>
-            <span
-              className={`text-[10px] leading-none tabular-nums ${
-                active ? "text-amber-200/90" : count > 0 ? "text-neutral-500 group-hover:text-neutral-400" : "text-neutral-600 italic"
-              }`}
-            >
-              {count > 0 ? `${count} raiders` : "empty"}
+            <span className="text-[13px] font-semibold leading-none truncate max-w-[11rem]">
+              {raidDisplayTitle(t.meta)}
+            </span>
+            <span className={`text-[10px] leading-none tabular-nums ${t.count ? "text-neutral-500" : "text-neutral-600 italic"}`}>
+              {t.count ? `${t.count} raiders` : "no roster yet"}
             </span>
           </button>
         );
@@ -382,27 +516,84 @@ function DayTabs({
   );
 }
 
+function PastRaidsMenu({
+  past,
+  onPick,
+}: {
+  past: Array<{ slug: string; meta: RaidMeta; count: number }>;
+  onPick: (slug: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    function onDoc(e: MouseEvent) { if (!ref.current?.contains(e.target as Node)) setOpen(false); }
+    function onKey(e: KeyboardEvent) { if (e.key === "Escape") setOpen(false); }
+    document.addEventListener("mousedown", onDoc);
+    document.addEventListener("keydown", onKey);
+    return () => { document.removeEventListener("mousedown", onDoc); document.removeEventListener("keydown", onKey); };
+  }, [open]);
+
+  return (
+    <div ref={ref} className="relative">
+      <button type="button" onClick={() => setOpen(o => !o)} className="btn-ghost inline-flex items-center gap-1 text-sm">
+        Past raids <ChevronDown size={14} aria-hidden />
+      </button>
+      {open && (
+        <ul className="absolute z-40 mt-1 w-72 max-h-80 overflow-y-auto rounded-xl border border-white/10 bg-[var(--surface-2)] p-1 shadow-2xl animate-fade-in">
+          {past.map(p => (
+            <li key={p.slug}>
+              <button
+                type="button"
+                onClick={() => { onPick(p.slug); setOpen(false); }}
+                className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-sm text-neutral-200 hover:bg-white/5"
+              >
+                <span className="text-neutral-500 text-xs tabular-nums w-20 flex-shrink-0">{raidWeekday(p.meta.date)} {raidShortDate(p.meta.date)}</span>
+                <span className="truncate flex-1">{raidDisplayTitle(p.meta)}</span>
+                <SizeBadge size={p.meta.size} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 /* ──────────────────────────────────────────────────────────────────── */
 
-function EmptyRoster({
-  admin,
-  dayLabel,
-  onImport,
-}: {
-  admin: boolean;
-  dayLabel: string;
-  onImport: () => void;
-}) {
+function NoRaids({ admin, onCreate }: { admin: boolean; onCreate: () => void }) {
   return (
     <div className="rounded-xl border border-white/[0.07] bg-[var(--surface)] px-6 py-14 text-center">
       <Inbox size={28} className="mx-auto mb-3 text-neutral-600" aria-hidden />
       <h2 className="text-lg font-semibold text-neutral-100">
-        {admin ? `Import ${dayLabel}'s raid comp to get started` : `${dayLabel}'s roster isn't posted yet`}
+        {admin ? "No upcoming raids — create one" : "No raids posted yet"}
       </h2>
       <p className="mx-auto mt-1.5 max-w-md text-sm text-neutral-400">
         {admin
-          ? "Paste the Raid-Helper composition export and the groups, roster, and buff assignments fill themselves in. The other raid nights stay exactly as they are."
-          : "The comp for this night hasn't been imported yet — check back once the roster is posted, or peek at another night above."}
+          ? "Make a 20- or 40-man raid with a title and date, and paste the Raid-Helper comp to fill the roster and groups in one go."
+          : "Assignments show up here once the officers post the next raid — check back soon."}
+      </p>
+      {admin && (
+        <button type="button" onClick={onCreate} className="btn mt-5 inline-flex items-center gap-1.5">
+          <Plus size={14} aria-hidden /> New raid
+        </button>
+      )}
+    </div>
+  );
+}
+
+function EmptyRoster({ admin, onImport }: { admin: boolean; onImport: () => void }) {
+  return (
+    <div className="rounded-xl border border-white/[0.07] bg-[var(--surface)] px-6 py-14 text-center">
+      <Inbox size={28} className="mx-auto mb-3 text-neutral-600" aria-hidden />
+      <h2 className="text-lg font-semibold text-neutral-100">
+        {admin ? "Import the Raid-Helper comp to fill this raid" : "This raid's roster isn't posted yet"}
+      </h2>
+      <p className="mx-auto mt-1.5 max-w-md text-sm text-neutral-400">
+        {admin
+          ? "Paste the composition export and the roster, groups, and tank assignments fill themselves in. Other raids stay exactly as they are."
+          : "Check back once the roster is posted, or look at another raid above."}
       </p>
       {admin && (
         <button type="button" onClick={onImport} className="btn mt-5 inline-flex items-center gap-1.5">
@@ -415,25 +606,29 @@ function EmptyRoster({
 
 /* ──────────────────────────────────────────────────────────────────── */
 
+type RaidModalProps =
+  | { mode: "create"; today: string; onClose: () => void; onCreate: (meta: RaidMeta, parsed: ParsedImport | null) => Promise<void> }
+  | { mode: "edit"; today: string; initial: RaidMeta; memberGroups: number[]; onClose: () => void; onSave: (meta: RaidMeta) => void }
+  | { mode: "import"; today: string; initial: RaidMeta; existingCount: number; onClose: () => void; onImport: (parsed: ParsedImport) => void };
+
 /**
- * Paste-and-preview modal for the Raid-Helper composition export.
- * Parses live as the admin pastes, previews groups/roles/warnings, and
- * lets them pick which raid night the comp lands on before anything is
- * committed.
+ * One modal for the three raid actions:
+ *  - create: size, title, date, and (optionally) the Raid-Helper paste.
+ *    The paste suggests the size (its group count) and title.
+ *  - edit:   size, title, date.
+ *  - import: the paste only, into the current raid (wipes its sheet).
  */
-function ImportModal({
-  defaultDay,
-  dataByDay,
-  onClose,
-  onApply,
-}: {
-  defaultDay: PhaseDayKey;
-  dataByDay: Record<PhaseDayKey, PhaseAssignmentData>;
-  onClose: () => void;
-  onApply: (day: PhaseDayKey, parsed: ParsedImport) => void;
-}) {
+function RaidModal(props: RaidModalProps) {
+  const { mode, onClose, today } = props;
+  const initial = mode === "create" ? null : props.initial;
+  const [size, setSize] = useState<RaidSize>(initial?.size ?? 20);
+  const [sizeTouched, setSizeTouched] = useState(mode !== "create");
+  const [title, setTitle] = useState(initial?.title ?? "");
+  const [titleTouched, setTitleTouched] = useState(mode !== "create");
+  const [date, setDate] = useState(initial?.date ?? defaultRaidDate(20, today));
+  const [dateTouched, setDateTouched] = useState(mode !== "create");
   const [text, setText] = useState("");
-  const [targetDay, setTargetDay] = useState<PhaseDayKey>(defaultDay);
+  const [busy, setBusy] = useState(false);
   const [mounted, setMounted] = useState(false);
   useEffect(() => { setMounted(true); }, []);
 
@@ -449,33 +644,75 @@ function ImportModal({
   }, [onClose]);
 
   const parsed = useMemo<{ ok: ParsedImport | null; error: string | null }>(() => {
-    if (!text.trim()) return { ok: null, error: null };
+    if (mode === "edit" || !text.trim()) return { ok: null, error: null };
     try {
       return { ok: parseRaidHelperExport(text), error: null };
     } catch (e) {
       return { ok: null, error: e instanceof Error ? e.message : "Couldn't parse that." };
     }
-  }, [text]);
+  }, [text, mode]);
 
-  const targetMeta = PHASE_DAYS.find(d => d.key === targetDay)!;
-  const existingCount = dataByDay[targetDay].members.length;
+  // A fresh paste suggests the size (from its group count) and title —
+  // unless the admin already chose their own.
+  useEffect(() => {
+    if (mode !== "create" || !parsed.ok) return;
+    const suggested: RaidSize = parsed.ok.groupCount > 4 ? 40 : 20;
+    if (!sizeTouched) {
+      setSize(suggested);
+      if (!dateTouched) setDate(defaultRaidDate(suggested, today));
+    }
+    const t = usefulImportTitle(parsed.ok.raidTitle);
+    if (!titleTouched && t) setTitle(t);
+  }, [parsed.ok, mode, sizeTouched, titleTouched, dateTouched, today]);
+
+  const effectiveSize = mode === "import" ? initial!.size : size;
+  const groupCount = groupCountFor(effectiveSize);
+  const outsideGroups = parsed.ok ? parsed.ok.members.filter(m => m.group > groupCount).length : 0;
+  const shrinkingDrops = mode === "edit"
+    ? props.memberGroups.filter(g => g > groupCount).length
+    : 0;
+  const dateOk = isRaidDate(date);
+  const canSubmit =
+    mode === "import" ? !!parsed.ok
+    : mode === "edit" ? dateOk
+    : dateOk && !parsed.error;
+
+  async function submit() {
+    if (!canSubmit || busy) return;
+    const meta: RaidMeta = { title: title.trim().slice(0, 80), date, size };
+    if (props.mode === "import") { props.onImport(parsed.ok!); return; }
+    if (props.mode === "edit") { props.onSave(meta); return; }
+    setBusy(true);
+    try {
+      await props.onCreate(meta, parsed.ok);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Couldn't create the raid.");
+      setBusy(false);
+    }
+  }
+
+  const heading = mode === "create" ? "New raid" : mode === "edit" ? "Edit raid details" : "Import Raid-Helper comp";
+  const submitLabel =
+    mode === "create" ? (busy ? "Creating…" : parsed.ok ? `Create raid · ${parsed.ok.members.length} raiders` : "Create raid")
+    : mode === "edit" ? "Save details"
+    : parsed.ok ? `Import ${parsed.ok.members.length} raiders` : "Import";
 
   if (!mounted) return null;
   return createPortal(
-    <div className="fixed inset-0 z-[100]" role="dialog" aria-modal="true" aria-label="Import Raid-Helper comp">
+    <div className="fixed inset-0 z-[100]" role="dialog" aria-modal="true" aria-label={heading}>
       <div className="absolute inset-0 bg-black/70 backdrop-blur-sm animate-fade-in" onClick={onClose} />
       <div className="relative h-full flex items-center justify-center p-4 pointer-events-none">
-        <div className="pointer-events-auto w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-xl border border-white/10 bg-[var(--surface)] shadow-2xl animate-fade-in">
+        <form
+          onSubmit={e => { e.preventDefault(); void submit(); }}
+          className="pointer-events-auto w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-xl border border-white/10 bg-[var(--surface)] shadow-2xl animate-fade-in"
+        >
           <div className="px-5 py-4 border-b border-white/[0.06] flex items-start justify-between gap-3">
             <div>
-              <div className="text-[10px] font-semibold uppercase tracking-[0.12em] text-vermillion-300/90 mb-1">
-                Raid-Helper import
-              </div>
-              <div className="font-semibold">Paste the composition export</div>
+              <div className="font-semibold">{heading}</div>
               <p className="mt-1 text-xs text-neutral-500 max-w-md">
-                Raid-Helper → your comp → Export → JSON. Groups come across exactly as set
-                in Discord, and tanks &amp; tank healers fill in automatically. Buffs, debuffs
-                &amp; cooldowns start empty for you to assign.
+                {mode === "create" && "Pick the size and date, give it a name, and paste the Raid-Helper comp (optional — you can import it later)."}
+                {mode === "edit" && "Change the raid's name, date, or size. Assignments stay as they are."}
+                {mode === "import" && "Raid-Helper → your comp → Export → JSON. Groups come across as set in Discord and tanks fill in automatically."}
               </p>
             </div>
             <button type="button" onClick={onClose} className="text-neutral-500 hover:text-neutral-200 p-1 -m-1" aria-label="Close">
@@ -483,92 +720,112 @@ function ImportModal({
             </button>
           </div>
 
-          <div className="px-5 py-4 space-y-3">
-            {/* Which night gets this comp */}
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-neutral-500">
-                Import into
-              </span>
-              <div className="inline-flex rounded-lg border border-white/10 bg-black/30 p-0.5 gap-0.5">
-                {PHASE_DAYS.map(d => {
-                  const active = d.key === targetDay;
-                  const count = dataByDay[d.key].members.length;
-                  return (
-                    <button
-                      key={d.key}
-                      type="button"
-                      onClick={() => setTargetDay(d.key)}
-                      className={`rounded-md px-3 py-1 text-xs font-semibold transition ${
-                        active ? "text-white border border-[#2c5494]" : "text-neutral-400 hover:text-neutral-100 border border-transparent"
-                      }`}
-                      style={active ? { background: "linear-gradient(180deg, #234876, #1e3a5f)" } : undefined}
-                      title={count > 0 ? `${d.label} — ${count} raiders currently` : `${d.label} — empty`}
-                    >
-                      {d.label}
-                      <span className={`ml-1.5 text-[10px] tabular-nums ${active ? "text-amber-200/90" : "text-neutral-600"}`}>
-                        {count > 0 ? count : "—"}
-                      </span>
-                    </button>
-                  );
-                })}
+          <div className="px-5 py-4 space-y-4">
+            {mode !== "import" && (
+              <div className="grid grid-cols-1 sm:grid-cols-[auto_1fr_auto] gap-3 items-end">
+                <label className="block">
+                  <span className="label">Size</span>
+                  <div className="inline-flex rounded-lg border border-white/10 bg-black/30 p-0.5 gap-0.5">
+                    {([20, 40] as const).map(s => (
+                      <button
+                        key={s}
+                        type="button"
+                        onClick={() => {
+                          setSize(s);
+                          setSizeTouched(true);
+                          if (mode === "create" && !dateTouched) setDate(defaultRaidDate(s, today));
+                        }}
+                        className={`rounded-md px-3.5 py-1.5 text-sm font-semibold transition ${
+                          size === s ? "text-white border border-[#2c5494]" : "text-neutral-400 hover:text-neutral-100 border border-transparent"
+                        }`}
+                        style={size === s ? { background: "linear-gradient(180deg, #234876, #1e3a5f)" } : undefined}
+                      >
+                        {s}-man
+                      </button>
+                    ))}
+                  </div>
+                </label>
+                <label className="block min-w-0">
+                  <span className="label">Name</span>
+                  <input
+                    value={title}
+                    onChange={e => { setTitle(e.target.value); setTitleTouched(true); }}
+                    placeholder={`e.g. Team 1 — ${size}-man`}
+                    maxLength={80}
+                    className="input w-full"
+                    autoFocus={mode !== "create"}
+                  />
+                </label>
+                <label className="block">
+                  <span className="label">Date</span>
+                  <input
+                    type="date"
+                    value={date}
+                    onChange={e => { setDate(e.target.value); setDateTouched(true); }}
+                    required
+                    className="input"
+                  />
+                </label>
               </div>
-            </div>
-
-            <textarea
-              autoFocus
-              value={text}
-              onChange={e => setText(e.target.value)}
-              placeholder='{"slots":[{"specName":"Feral","name":"creek",…'
-              rows={6}
-              spellCheck={false}
-              className="w-full resize-y rounded-lg border border-white/10 bg-black/30 px-3 py-2 font-mono text-[11px] leading-relaxed text-neutral-200 placeholder:text-neutral-600 outline-none focus:border-white/25"
-            />
-
-            {parsed.error && (
-              <p className="text-sm text-rose-300">{parsed.error}</p>
             )}
 
-            {parsed.ok && <ImportPreview parsed={parsed.ok} />}
-
-            {existingCount > 0 && parsed.ok && (
+            {mode === "edit" && shrinkingDrops > 0 && (
               <p className="text-[11px] text-amber-300/90">
-                {targetMeta.label} already has {existingCount} raiders — importing WIPES that night's
-                entire sheet (roster, buffs, tank rows, notes) and rebuilds it fresh
-                from this paste. Other nights are untouched.
+                {shrinkingDrops} raider{shrinkingDrops === 1 ? " is" : "s are"} in groups 5-8 — a 20-man only has 4 groups, so they&rsquo;ll move out of the group grid (they stay on the roster).
               </p>
             )}
-            {parsed.ok && (
-              <p className="text-[11px] text-neutral-500">
-                Specs come from whatever the Comp Tool currently holds — if someone plays a different
-                spec on {targetMeta.label}, fix it after with &ldquo;Edit {targetMeta.label} specs&rdquo;
-                (that night only) and everything recomputes.
-              </p>
+
+            {mode !== "edit" && (
+              <div className="space-y-2">
+                {mode === "create" && (
+                  <span className="label">Raid-Helper comp <span className="normal-case font-normal text-neutral-600">(optional)</span></span>
+                )}
+                <textarea
+                  autoFocus={mode === "import"}
+                  value={text}
+                  onChange={e => setText(e.target.value)}
+                  placeholder='Raid-Helper → your comp → Export → JSON, then paste here: {"slots":[…'
+                  rows={mode === "create" ? 4 : 6}
+                  spellCheck={false}
+                  className="w-full resize-y rounded-lg border border-white/10 bg-black/30 px-3 py-2 font-mono text-[11px] leading-relaxed text-neutral-200 placeholder:text-neutral-600 outline-none focus:border-white/25"
+                />
+                {parsed.error && <p className="text-sm text-rose-300">{parsed.error}</p>}
+                {parsed.ok && <ImportPreview parsed={parsed.ok} groupCount={groupCount} />}
+                {outsideGroups > 0 && (
+                  <p className="text-[11px] text-amber-300/90">
+                    {outsideGroups} raider{outsideGroups === 1 ? " is" : "s are"} in groups {groupCount + 1}-8 — a {effectiveSize}-man has {groupCount} groups, so they&rsquo;ll be on the roster but ungrouped.
+                    {mode === "create" && " Switch to 40-man if this is a 40-man comp."}
+                  </p>
+                )}
+                {mode === "import" && props.existingCount > 0 && parsed.ok && (
+                  <p className="text-[11px] text-amber-300/90">
+                    This raid already has {props.existingCount} raiders — importing WIPES its roster, buffs, cooldowns, and tank rows and rebuilds them from this paste. The raid&rsquo;s name and date stay. Other raids are untouched.
+                  </p>
+                )}
+              </div>
             )}
           </div>
 
           <div className="px-5 py-3 border-t border-white/[0.06] flex items-center justify-end gap-2">
             <button type="button" onClick={onClose} className="btn-ghost">Cancel</button>
-            <button
-              type="button"
-              onClick={() => parsed.ok && onApply(targetDay, parsed.ok)}
-              disabled={!parsed.ok}
-              className="btn"
-            >
-              {parsed.ok ? `Import ${parsed.ok.members.length} raiders → ${targetMeta.label}` : "Import"}
+            <button type="submit" disabled={!canSubmit || busy} className="btn">
+              {submitLabel}
             </button>
           </div>
-        </div>
+        </form>
       </div>
     </div>,
     document.body,
   );
 }
 
-function ImportPreview({ parsed }: { parsed: ParsedImport }) {
+function ImportPreview({ parsed, groupCount }: { parsed: ParsedImport; groupCount: number }) {
   const tanks = parsed.members.filter(m => m.role === "tank");
   const heals = parsed.members.filter(m => m.role === "heal");
   const melee = parsed.members.filter(m => m.role === "dps" && isMeleeSpec(m.spec));
   const ranged = parsed.members.filter(m => m.role === "dps" && !isMeleeSpec(m.spec));
+  const byId = new Map(parsed.members.map(m => [m.id, m]));
+  const shown = GROUP_KEYS.slice(0, groupCount);
 
   return (
     <div className="space-y-3">
@@ -580,20 +837,18 @@ function ImportPreview({ parsed }: { parsed: ParsedImport }) {
         <span className="rounded-md bg-white/5 px-2 py-1 text-neutral-400 tabular-nums">{heals.length} healers</span>
         <span className="rounded-md bg-white/5 px-2 py-1 text-neutral-400 tabular-nums">{melee.length} melee</span>
         <span className="rounded-md bg-white/5 px-2 py-1 text-neutral-400 tabular-nums">{ranged.length} ranged</span>
-        {parsed.raidTitle && <span className="text-neutral-500">· {parsed.raidTitle}</span>}
       </div>
 
-      <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-        {(["1", "2", "3", "4", "5"] as const).map(g => {
-          const ids = parsed.groups[g];
-          const byId = new Map(parsed.members.map(m => [m.id, m]));
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+        {shown.map(g => {
+          const ids = (parsed.groups[g] ?? []).filter(id => id > 0);
           return (
             <div key={g} className="rounded-md border border-white/[0.07] bg-black/20 overflow-hidden">
               <div className="bg-white/[0.07] text-center text-[9px] font-bold uppercase tracking-[0.14em] text-neutral-300 py-0.5">
                 Group {g}
               </div>
               <ul className="p-1 space-y-0.5">
-                {ids.filter(id => id > 0).map(id => {
+                {ids.map(id => {
                   const m = byId.get(id)!;
                   return (
                     <li
@@ -606,7 +861,7 @@ function ImportPreview({ parsed }: { parsed: ParsedImport }) {
                     </li>
                   );
                 })}
-                {ids.filter(id => id > 0).length === 0 && (
+                {ids.length === 0 && (
                   <li className="px-1 py-0.5 text-[10px] text-neutral-600 italic text-center">empty</li>
                 )}
               </ul>

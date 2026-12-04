@@ -17,9 +17,12 @@ import { CharacterChip, type AssignableCharacter } from "./CharacterChip";
  */
 export function RosterSidebar({
   teamRosterChars,
+  raidSize = 25,
   defaultOpen = false,
 }: {
   teamRosterChars: AssignableCharacter[];
+  /** Full raid size for the "x/N" count (archived sheet: 25). */
+  raidSize?: number;
   defaultOpen?: boolean;
 }) {
   const [open, setOpen] = useState(defaultOpen);
@@ -39,7 +42,7 @@ export function RosterSidebar({
         aria-expanded={open}
         className={`navy-head flex w-full items-center justify-center gap-1.5 transition hover:brightness-110 ${open ? "mb-2" : ""}`}
       >
-        Roster · {all.length}/25
+        Roster · {all.length}/{raidSize}
         <ChevronDown
           size={12}
           aria-hidden

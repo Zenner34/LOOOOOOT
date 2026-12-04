@@ -1,29 +1,37 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
-import type { AssignmentData } from "@/lib/assignments";
 import { CharacterChip, EmptySlot, type AssignableCharacter } from "./CharacterChip";
 import { CharacterPicker } from "./CharacterPicker";
 
 /**
- * The Group Setup panel — Groups 1-5 × 5 slots, spreadsheet style.
- * Shared by the archived SSC/TK sheet and the live raid-night sheet;
- * both store groups as Record<"1".."5", number[]> so only the `data`
- * blob's other fields differ. Pass `title` to relabel the header.
+ * The Group Setup panel — N groups × 5 slots, spreadsheet style.
+ * Shared by the archived SSC/TK sheet (5 groups) and the live raid
+ * sheet (4 for a 20-man, 8 for a 40-man); groups are stored as
+ * Record<"1".."N", number[]>. Pass `title` to relabel the header.
  */
-export function GroupSetup<T extends Pick<AssignmentData, "groups">>({
+type GroupsData = { groups: Partial<Record<string, number[]>> };
+
+export function GroupSetup<T extends GroupsData>({
   data,
   setData,
   characters,
   charsById,
   title = "Group Setup",
+  groupCount = 5,
 }: {
   data: T;
   setData: (d: T) => void;
   characters: AssignableCharacter[];
   charsById: Map<number, AssignableCharacter>;
   title?: string;
+  /** How many groups to show (default 5, the archived sheet's layout). */
+  groupCount?: number;
 }) {
+  const groupKeys = useMemo(
+    () => Array.from({ length: groupCount }, (_, i) => String(i + 1)),
+    [groupCount],
+  );
   // Track which slot is currently showing the picker (keyed by
   // "group:slotIndex"; null when none).
   const [openSlot, setOpenSlot] = useState<string | null>(null);
@@ -33,25 +41,25 @@ export function GroupSetup<T extends Pick<AssignmentData, "groups">>({
   // character can't occupy two slots at once.
   const allRosterIds = useMemo(
     () => new Set(
-      (["1", "2", "3", "4", "5"] as const)
+      groupKeys
         .flatMap(g => data.groups[g] ?? [])
         .filter(id => id > 0),
     ),
-    [data],
+    [data, groupKeys],
   );
 
-  function addToSlot(group: "1" | "2" | "3" | "4" | "5", slotIdx: number, c: AssignableCharacter) {
-    const current = [...data.groups[group]];
+  function addToSlot(group: string, slotIdx: number, c: AssignableCharacter) {
+    const current = [...(data.groups[group] ?? [])];
     while (current.length <= slotIdx) current.push(0);
     current[slotIdx] = c.id;
     setData({ ...data, groups: { ...data.groups, [group]: current } });
     setOpenSlot(null);
   }
 
-  function removeFromSlot(group: "1" | "2" | "3" | "4" | "5", slotIdx: number) {
+  function removeFromSlot(group: string, slotIdx: number) {
     // Blank the slot in place (0 = empty) rather than splicing it out, so
     // the remaining members keep their positions instead of shifting up.
-    const current = [...data.groups[group]];
+    const current = [...(data.groups[group] ?? [])];
     current[slotIdx] = 0;
     while (current.length > 0 && current[current.length - 1] === 0) current.pop();
     setData({ ...data, groups: { ...data.groups, [group]: current } });
@@ -67,7 +75,7 @@ export function GroupSetup<T extends Pick<AssignmentData, "groups">>({
         {title}
       </div>
       <div className="grid grid-cols-2 gap-2">
-        {(["1", "2", "3", "4", "5"] as const).map(g => {
+        {groupKeys.map(g => {
           const filled = data.groups[g] ?? [];
           const slots: Array<number | null> = [...filled];
           while (slots.length < 5) slots.push(null);

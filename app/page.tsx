@@ -1,19 +1,20 @@
 import { isAdmin } from "@/lib/auth";
-import { nextPhaseDayKey } from "@/lib/raid-helper";
 import PhaseAssignmentsClient from "./assignments/PhaseAssignmentsClient";
-import { loadPhaseSheets } from "./assignments/loadPhaseSheets";
+import { currentRaidSlug, loadRaids } from "./assignments/loadRaids";
 
 export const dynamic = "force-dynamic";
 
-// The homepage is the assignment sheet for the next raid night (today
-// included). Switching nights swaps the URL to /assignments/<day>.
+// The homepage is the assignment sheet for the next raid (today
+// included). Switching tabs swaps the URL to /assignments/<raid>.
 export default async function Home() {
-  const [admin, rawByDay] = await Promise.all([isAdmin(), loadPhaseSheets()]);
+  const admin = await isAdmin();
+  const { raids, today } = await loadRaids(admin);
   return (
     <PhaseAssignmentsClient
-      rawByDay={rawByDay}
+      raids={raids}
+      today={today}
       admin={admin}
-      initialDay={nextPhaseDayKey(new Date())}
+      initialSlug={currentRaidSlug(raids, today)}
     />
   );
 }
