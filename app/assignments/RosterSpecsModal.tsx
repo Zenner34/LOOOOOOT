@@ -93,7 +93,7 @@ export function RosterSpecsModal({
               <div className="font-semibold">Edit this night&rsquo;s roster</div>
               <p className="mt-1 max-w-sm text-xs text-neutral-500">
                 Fix specs, add a sub, or drop a leaver — {dayLabel} only, the other nights keep
-                their own rosters. Saving recomputes tanks and buffs.
+                their own rosters. Saving recomputes tank assignments; anyone removed is cleared from buffs, debuffs &amp; cooldowns.
               </p>
             </div>
             <button type="button" onClick={onClose} className="-m-1 p-1 text-neutral-500 hover:text-neutral-200" aria-label="Close">

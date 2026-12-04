@@ -10,6 +10,7 @@
 // boss sections) assigns those member ids, reusing the same
 // AssignSection machinery as the old sheet.
 
+import { pruneRaidBuffs, sanitizeRaidBuffs, type RaidBuffPicks } from "./raid-buffs";
 import {
   defaultBuffs,
   defaultTankAssignments,
@@ -768,6 +769,10 @@ export type PhaseAssignmentData = {
   tankAssignments?: TankAssignment[];
   members: PhaseMember[];
   bossSheets: Partial<Record<PhaseBossSlug, PhaseBossSheet>>;
+  /** Buffs, Debuffs & Cooldowns picks keyed by RAID_BUFF_COLUMNS row id
+   *  (lib/raid-buffs.ts). Hand-assigned only — imports start it empty.
+   *  The older `buffs` sections are no longer shown on the live sheet. */
+  raidBuffs: RaidBuffPicks;
   /** ISO timestamp of the last Raid-Helper import. */
   importedAt?: string;
   /** The Raid-Helper event/comp title, if present in the export. */
@@ -788,6 +793,7 @@ export function emptyPhaseData(): PhaseAssignmentData {
     tankAssignments: defaultTankAssignments(),
     members: [],
     bossSheets,
+    raidBuffs: {},
   };
 }
 
@@ -934,6 +940,7 @@ export function hydratePhaseData(raw: unknown): PhaseAssignmentData {
       ? d.members.map(sanitizeMember).filter((m): m is PhaseMember => m !== null)
       : [],
     bossSheets,
+    raidBuffs: sanitizeRaidBuffs(d.raidBuffs),
     importedAt: typeof d.importedAt === "string" ? d.importedAt : undefined,
     raidTitle: typeof d.raidTitle === "string" ? d.raidTitle : undefined,
     memberIdSeq: isNum(d.memberIdSeq) ? d.memberIdSeq : undefined,
@@ -1206,6 +1213,7 @@ export function prunePhaseData(data: PhaseAssignmentData): PhaseAssignmentData {
       };
     }),
     bossSheets,
+    raidBuffs: pruneRaidBuffs(data.raidBuffs, roster),
   };
 }
 

@@ -35,6 +35,7 @@ export {
   Star,
   Swords,
   Trophy,
+  TriangleAlert,
   Users,
   X,
 } from "lucide-react";

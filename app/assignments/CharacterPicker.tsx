@@ -29,6 +29,8 @@ export function CharacterPicker({
   onPick,
   onClose,
   anchorRef,
+  eligibleLabel = "Eligible",
+  align = "left",
 }: {
   characters: AssignableCharacter[];
   scopeIds?: number[] | null;
@@ -39,6 +41,11 @@ export function CharacterPicker({
   onPick: (c: AssignableCharacter) => void;
   onClose: () => void;
   anchorRef: React.RefObject<HTMLElement>;
+  /** Heading over the eligible group (e.g. "Suggested" for targets). */
+  eligibleLabel?: string;
+  /** Which edge of the anchor the popover lines up with. "right" keeps
+   *  it on-screen for slots near the right edge of the page. */
+  align?: "left" | "right";
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -107,7 +114,7 @@ export function CharacterPicker({
       ref={ref}
       role="dialog"
       aria-label="Pick a character"
-      className="absolute z-40 mt-1 w-80 rounded-xl border border-white/10 bg-[var(--surface-2)] shadow-2xl animate-fade-in overflow-hidden"
+      className={`absolute z-40 mt-1 w-80 ${align === "right" ? "right-0" : ""} rounded-xl border border-white/10 bg-[var(--surface-2)] shadow-2xl animate-fade-in overflow-hidden`}
     >
       <Command className="flex flex-col max-h-[320px]">
         <div className="relative p-2 border-b border-white/5">
@@ -127,7 +134,7 @@ export function CharacterPicker({
             </Command.Empty>
           )}
           {eligible.length > 0 && (
-            <Command.Group heading={eligibility ? "Eligible" : undefined} className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1 [&_[cmdk-group-heading]]:text-[10px] [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-[0.12em] [&_[cmdk-group-heading]]:text-vermillion-300/90">
+            <Command.Group heading={eligibility ? eligibleLabel : undefined} className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1 [&_[cmdk-group-heading]]:text-[10px] [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-[0.12em] [&_[cmdk-group-heading]]:text-vermillion-300/90">
               {eligible.map(c => (
                 <PickerItem key={c.id} character={c} onPick={onPick} />
               ))}

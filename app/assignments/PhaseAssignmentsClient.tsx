@@ -21,7 +21,7 @@ import { Calendar, Inbox, Pencil, Plus, Search, X } from "@/app/components/ui/Ic
 import { RosterSpecsModal } from "./RosterSpecsModal";
 import { type AssignableCharacter } from "./CharacterChip";
 import { GroupSetup } from "./GroupSetup";
-import { BuffsCard } from "./BuffsCard";
+import { RaidBuffsCard } from "./RaidBuffsCard";
 import { TankHealersCard } from "./TankHealersCard";
 import { RosterSidebar } from "./RosterSidebar";
 import { SaveIndicator, ViewModeToggle, type SavingState } from "./SheetChrome";
@@ -151,13 +151,13 @@ export default function PhaseAssignmentsClient({
     setImportOpen(false);
     if (targetDay !== day) switchDay(targetDay);
     const label = PHASE_DAYS.find(d => d.key === targetDay)!.label;
-    toast.success(`${label}: imported ${parsed.members.length} raiders — buffs and tanks set.`);
+    toast.success(`${label}: imported ${parsed.members.length} raiders — tanks set; assign buffs, debuffs & cooldowns below.`);
   }
 
   function resetDay() {
     const count = data.members.length;
     if (!confirm(
-      `Reset ${dayMeta.label}? This clears its roster${count ? ` (${count} raiders)` : ""}, buffs, and tank assignments for that day. The other days are untouched. This can't be undone.`,
+      `Reset ${dayMeta.label}? This clears its roster${count ? ` (${count} raiders)` : ""}, buffs, debuffs, cooldowns, and tank assignments for that day. The other days are untouched. This can't be undone.`,
     )) return;
     setData(emptyPhaseData());
     toast.success(`${dayMeta.label} reset.`);
@@ -272,12 +272,10 @@ export default function PhaseAssignmentsClient({
 
                   {/* MAIN — buffs + tank/heal */}
                   <section className="col-span-12 lg:col-span-10 space-y-4 min-w-0">
-                    <BuffsCard
-                      data={data}
-                      setData={d => setData(d as PhaseAssignmentData)}
+                    <RaidBuffsCard
+                      picks={data.raidBuffs}
+                      onChange={raidBuffs => setData({ ...data, raidBuffs })}
                       characters={characters}
-                      teamRosterIds={rosterIds}
-                      teamRosterChars={characters}
                       charsById={charsById}
                     />
 
@@ -476,8 +474,8 @@ function ImportModal({
               <div className="font-semibold">Paste the composition export</div>
               <p className="mt-1 text-xs text-neutral-500 max-w-md">
                 Raid-Helper → your comp → Export → JSON. Groups come across exactly as set
-                in Discord, and the whole sheet assigns itself: buffs, tanks &amp; tank
-                healers. Adjust anything after.
+                in Discord, and tanks &amp; tank healers fill in automatically. Buffs, debuffs
+                &amp; cooldowns start empty for you to assign.
               </p>
             </div>
             <button type="button" onClick={onClose} className="text-neutral-500 hover:text-neutral-200 p-1 -m-1" aria-label="Close">
