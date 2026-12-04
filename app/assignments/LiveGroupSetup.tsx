@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState, type ReactNode } from "react";
+import { useMemo, useRef, useState } from "react";
 import { CharacterChip, EmptySlot, type AssignableCharacter } from "./LiveChip";
 import { CharacterPicker } from "./CharacterPicker";
 
@@ -19,7 +19,6 @@ export function LiveGroupSetup<T extends GroupsData>({
   charsById,
   title = "Group Setup",
   groupCount = 5,
-  actions,
 }: {
   data: T;
   setData: (d: T) => void;
@@ -28,8 +27,6 @@ export function LiveGroupSetup<T extends GroupsData>({
   title?: string;
   /** How many groups to show (default 5, the archived sheet's layout). */
   groupCount?: number;
-  /** Extra controls on the right of the header (e.g. "Highlight me"). */
-  actions?: ReactNode;
 }) {
   const groupKeys = useMemo(
     () => Array.from({ length: groupCount }, (_, i) => String(i + 1)),
@@ -69,22 +66,19 @@ export function LiveGroupSetup<T extends GroupsData>({
   }
 
   return (
-    <section className="rs-panel">
-      <div className="mb-3 flex items-center justify-between gap-3">
-        <div className="flex items-baseline gap-3">
-          <h2 className="rs-title">{title}</h2>
-          <span className="text-[12px] tabular-nums text-[var(--rs-muted)]">{allRosterIds.size} placed</span>
-        </div>
-        {actions}
+    <section className="rs-panel !p-3">
+      <div className="mb-2.5 flex items-baseline justify-between px-0.5">
+        <h2 className="rs-title">{title}</h2>
+        <span className="text-[12px] tabular-nums text-[var(--rs-muted)]">{allRosterIds.size} placed</span>
       </div>
-      <div className="grid grid-cols-1 gap-3 min-[480px]:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2">
         {groupKeys.map(g => {
           const filled = data.groups[g] ?? [];
           const slots: Array<number | null> = [...filled];
           while (slots.length < 5) slots.push(null);
           const count = filled.filter(id => id > 0).length;
           return (
-            <div key={g} className="flex min-w-0 flex-col gap-1 rounded-xl border border-[var(--rs-line)] bg-[var(--rs-raised)] p-2">
+            <div key={g} className="flex min-w-0 flex-col gap-1 rounded-xl border border-[var(--rs-line)] bg-[var(--rs-raised)] p-1.5">
               <div className="rs-subhead">
                 <span>Group {g}</span>
                 <span className="tabular-nums text-[11px] text-[var(--rs-faint)]">{count}/5</span>

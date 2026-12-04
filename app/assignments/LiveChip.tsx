@@ -62,7 +62,7 @@ export function CharacterChip({
       onFocus={() => setHover(character.id)}
       onBlur={() => setHover(null)}
       title={`${character.name} — ${character.spec}`}
-      className={`chip group relative items-center gap-2 rounded-lg border pl-1.5 pr-2 font-medium ${h} ${layoutCls} min-w-0 select-none text-left transition duration-150 ${
+      className={`chip group items-center gap-2 rounded-lg border pl-1.5 pr-2 font-medium ${h} ${layoutCls} min-w-0 select-none text-left transition duration-150 ${
         readOnly ? "cursor-default" : "cursor-pointer"
       } ${dimmed ? "opacity-35 saturate-50" : ""} ${
         highlighted ? "ring-2 ring-[var(--rs-gold)] ring-offset-1 ring-offset-[var(--rs-panel)]" : ""
@@ -94,8 +94,7 @@ export function CharacterChip({
           role="button"
           aria-label={`Remove ${character.name}`}
           onClick={(e) => { e.stopPropagation(); onRemove?.(); }}
-          className="absolute right-1 top-1/2 -translate-y-1/2 rounded px-1 py-0.5 text-[13px] leading-none text-[var(--rs-muted)] opacity-0 transition group-hover:opacity-100 group-focus-visible:opacity-100 hover:text-white"
-          style={{ background: `color-mix(in srgb, ${base} 22%, #121826)` }}
+          className="-mr-0.5 flex-shrink-0 rounded px-0.5 text-[13px] leading-none text-[var(--rs-muted)] opacity-0 transition group-hover:opacity-100 hover:text-white"
         >
           ×
         </span>

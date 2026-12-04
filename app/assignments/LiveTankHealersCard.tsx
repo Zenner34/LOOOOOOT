@@ -86,7 +86,7 @@ export function LiveTankHealersCard({
         <span className="text-[12px] text-[var(--rs-muted)]">One row per raid marker</span>
       </div>
 
-      <div className={ROW_GRID + " !hidden px-1 pb-1.5 text-[12px] text-[var(--rs-faint)] sm:!grid"} aria-hidden>
+      <div className={ROW_GRID + " px-1 pb-1.5 text-[12px] text-[var(--rs-faint)]"} aria-hidden>
         <span />
         <span>Tank</span>
         <span>Healer</span>
@@ -108,9 +108,7 @@ export function LiveTankHealersCard({
   );
 }
 
-// Phones: marker | tank across the top, the two healers side by side
-// below it. sm+: one line, marker | tank | healer | healer.
-const ROW_GRID = "grid grid-cols-[30px_minmax(0,1fr)_minmax(0,1fr)] sm:grid-cols-[30px_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)] items-center gap-x-2 gap-y-1.5";
+const ROW_GRID = "grid grid-cols-[30px_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)] items-center gap-2";
 
 /* ──────────────────────────────────────────────────────────────────── */
 
@@ -133,13 +131,13 @@ function TankRow({
   while (healerChars.length < HEALER_SLOTS) healerChars.push(null);
 
   return (
-    <div className={`${ROW_GRID} border-b border-white/[0.06] px-1 pb-2 pt-0.5 sm:rounded-xl transition last:border-0 hover:bg-white/[0.02] sm:border-0 sm:pb-0.5`}>
+    <div className={`${ROW_GRID} rounded-xl px-1 py-0.5 transition hover:bg-white/[0.02]`}>
       {/* Raid marker, in its in-game colour */}
       {(() => {
         const { glyph, color } = tankMarkerGlyph(row.marker);
         return (
           <div
-            className="row-span-2 flex h-7 w-[30px] items-center justify-center self-start rounded-lg border font-bold sm:row-span-1 sm:self-center"
+            className="flex h-7 w-[30px] items-center justify-center rounded-lg border font-bold"
             title={tankMarkerLabel(row.marker)}
             aria-label={tankMarkerLabel(row.marker)}
             style={{
@@ -156,7 +154,6 @@ function TankRow({
       })()}
 
       {/* Tank slot */}
-      <div className="col-span-2 min-w-0 sm:col-span-1">
       <TankSlot
         char={tankChar}
         eligibility={TANK_ELIG}
@@ -165,7 +162,6 @@ function TankRow({
         onPick={c => onPatch({ tankId: c.id })}
         onRemove={() => onPatch({ tankId: null })}
       />
-      </div>
 
       {/* Healer slots */}
       {healerChars.map((c, idx) => (
