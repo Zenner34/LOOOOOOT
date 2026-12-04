@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { type LucideIcon } from "lucide-react";
-import { Award, Calendar, Layers, Package, Shield, Star, Swords, Users } from "@/app/components/ui/Icon";
+import { Award, Calendar, Package, Swords, Users } from "@/app/components/ui/Icon";
 
 // Five most-used routes get prime thumb-reach real estate at the bottom of
 // the screen on phones. Mirrors the pattern of native apps (iOS tab bar,
@@ -18,21 +18,16 @@ const ITEMS: Array<{ href: string; label: string; icon: LucideIcon; adminOnly?: 
   { href: "/attendance",  label: "Nights",   icon: Calendar },
 ];
 
-// Public-only set — the three player-facing pages that survived the site
-// simplification. Everything else is admin-only now.
-const PUBLIC_ITEMS: Array<{ href: string; label: string; icon: LucideIcon }> = [
-  { href: "/guides",          label: "Guides",      icon: Shield },
-  { href: "/assignments",     label: "Assignments", icon: Layers },
-  { href: "/classic-forever", label: "Forever",     icon: Star },
-  { href: "/overview",        label: "Overview",    icon: Swords },
-];
 
 export default function MobileTabBar({ admin }: { admin: boolean }) {
   const pathname = usePathname();
   const isActive = (href: string) =>
     href === "/overview" ? pathname === href : pathname.startsWith(href);
 
-  const items = admin ? ITEMS : PUBLIC_ITEMS;
+  // Non-admins only have the assignment sheet (the homepage), so there's
+  // nothing to tab between.
+  if (!admin) return null;
+  const items = ITEMS;
 
   return (
     <nav

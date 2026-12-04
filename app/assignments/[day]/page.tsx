@@ -1,15 +1,9 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { prisma } from "@/lib/db";
 import { isAdmin } from "@/lib/auth";
-import {
-  isPhaseDayKey,
-  PHASE_DAYS,
-  PHASE_SLUG,
-  phaseDaySlug,
-  type PhaseDayKey,
-} from "@/lib/raid-helper";
+import { isPhaseDayKey, PHASE_DAYS, type PhaseDayKey } from "@/lib/raid-helper";
 import PhaseAssignmentsClient from "../PhaseAssignmentsClient";
+import { loadPhaseSheets } from "../loadPhaseSheets";
 
 export const dynamic = "force-dynamic";
 
@@ -40,20 +34,7 @@ export default async function DayAssignmentsPage({
   }
   const day = seg as PhaseDayKey;
 
-  const slugs = [PHASE_SLUG, ...PHASE_DAYS.map(d => phaseDaySlug(d.key))];
-  const [admin, sheets] = await Promise.all([
-    isAdmin(),
-    prisma.phaseSheet.findMany({ where: { slug: { in: slugs } } }),
-  ]);
-
-  const bySlug = new Map(sheets.map(s => [s.slug, s.data as unknown]));
-  // The pre-day single sheet reads as Tuesday until a Tuesday row exists.
-  const legacy = bySlug.get(PHASE_SLUG) ?? null;
-  const rawByDay = {} as Record<PhaseDayKey, unknown>;
-  for (const d of PHASE_DAYS) {
-    rawByDay[d.key] =
-      bySlug.get(phaseDaySlug(d.key)) ?? (d.key === "tuesday" ? legacy : null);
-  }
+  const [admin, rawByDay] = await Promise.all([isAdmin(), loadPhaseSheets()]);
 
   return (
     <PhaseAssignmentsClient

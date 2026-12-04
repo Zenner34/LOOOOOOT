@@ -58,7 +58,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           <main className="mx-auto max-w-7xl px-4 py-6 md:py-8">{children}</main>
           <Footer />
           <MobileTabBar admin={admin} />
-          <CommandPalette admin={admin} />
+          {admin && <CommandPalette admin />}
         </TooltipProvider>
         <Toaster
           theme="dark"

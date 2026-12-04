@@ -52,6 +52,15 @@ export default function Footer() {
             Guild Discord
             <span aria-hidden="true" className="text-neutral-600">↗</span>
           </a>
+          <a
+            href="https://discord.gg/rcPbtZNNbT"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="btn-primary"
+          >
+            Apply to guild
+            <span aria-hidden="true">↗</span>
+          </a>
         </div>
       </div>
     </footer>

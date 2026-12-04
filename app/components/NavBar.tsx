@@ -7,11 +7,11 @@ import LogoutButton from "./LogoutButton";
 import { Menu, X } from "@/app/components/ui/Icon";
 
 const NAV = [
-  { href: "/guides",             label: "Guides"                       },
   { href: "/assignments",        label: "Assignments"                  },
-  { href: "/classic-forever",    label: "Classic Forever"              },
+  { href: "/guides",             label: "Guides",      adminOnly: true },
+  { href: "/classic-forever",    label: "Classic Forever", adminOnly: true },
   { href: "/admin/assignments",  label: "SSC/TK",      adminOnly: true },
-  { href: "/overview",    label: "Overview"                  },
+  { href: "/overview",    label: "Overview",    adminOnly: true },
   { href: "/loot",        label: "Loot",        adminOnly: true },
   { href: "/loot/assign",        label: "Assign",      adminOnly: true },
   { href: "/admin/loot",         label: "All loot",    adminOnly: true },
@@ -29,7 +29,9 @@ export default function NavBar({ admin }: { admin: boolean }) {
   const visibleNav = NAV.filter(item => !item.adminOnly || admin);
 
   const isActive = (href: string) =>
-    href === "/overview" ? pathname === href : pathname.startsWith(href);
+    href === "/overview" ? pathname === href
+    : href === "/assignments" ? pathname === "/" || pathname.startsWith(href)
+    : pathname.startsWith(href);
 
   // Close drawer on route change.
   useEffect(() => { setDrawerOpen(false); }, [pathname]);
