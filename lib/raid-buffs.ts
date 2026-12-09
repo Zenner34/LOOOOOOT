@@ -61,7 +61,7 @@ export const RAID_BUFF_COLUMNS: RaidBuffColumn[] = [
       { id: "faerie-fire",    name: "Faerie Fire",               icon: "spell_nature_faeriefire",       caster: DRUID },
       { id: "demo-shout",     name: "Demoralizing Shout",        icon: "ability_warrior_warcry",        caster: WARRIOR },
       { id: "thunder-clap",   name: "Thunder Clap",              icon: "spell_nature_thunderclap",      caster: WARRIOR },
-      { id: "recklessness",   name: "Curse of Recklessness",     icon: "spell_shadow_unholystrength",   caster: WARLOCK },
+      { id: "weakness",       name: "Curse of Weakness",         icon: "spell_shadow_curseofmannoroth", caster: WARLOCK },
       { id: "elements",       name: "Curse of the Elements",     icon: "spell_shadow_chilltouch",       caster: WARLOCK },
       { id: "jud-wisdom",     name: "Judgement of Wisdom",       icon: "spell_holy_righteousnessaura",  caster: PALADIN },
       { id: "jud-crusader",   name: "Judgement of the Crusader", icon: "spell_holy_holysmite",          caster: PALADIN },
