@@ -10,6 +10,12 @@ export type RaidMeta = {
   /** Calendar date of the raid, "YYYY-MM-DD" (no time / timezone). */
   date: string;
   size: RaidSize;
+  /**
+   * Order among raids on the same date — set when one import creates
+   * several raids (Red Team 0, Blue Team 1) so the tabs keep the
+   * comp's order instead of sorting by name.
+   */
+  seq?: number;
 };
 
 export const RAID_SLUG_PREFIX = "raid-";
@@ -42,7 +48,8 @@ export function sanitizeRaidMeta(v: unknown): RaidMeta | null {
   if (!isRaidDate(o.date)) return null;
   const size: RaidSize = o.size === 40 ? 40 : 20;
   const title = typeof o.title === "string" ? o.title.trim().slice(0, 80) : "";
-  return { title, date: o.date, size };
+  const seq = typeof o.seq === "number" && Number.isInteger(o.seq) && o.seq >= 0 && o.seq < 10 ? o.seq : undefined;
+  return seq === undefined ? { title, date: o.date, size } : { title, date: o.date, size, seq };
 }
 
 /** Readable, unique slug: raid-2026-12-09-team-1 (suffix -2, -3… on clash). */
@@ -81,7 +88,7 @@ export function isUpcoming(meta: RaidMeta, today: string): boolean {
 
 /** Date order, then title — the tab order. */
 export function compareRaids(a: RaidMeta, b: RaidMeta): number {
-  return a.date.localeCompare(b.date) || a.title.localeCompare(b.title);
+  return a.date.localeCompare(b.date) || (a.seq ?? 0) - (b.seq ?? 0) || a.title.localeCompare(b.title);
 }
 
 function asDate(date: string): Date {

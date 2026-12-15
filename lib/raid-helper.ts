@@ -1031,7 +1031,16 @@ export type ParsedImport = {
   warnings: string[];
   /** Groups in the source comp (export's groupCount, else highest used). */
   groupCount: number;
+  /**
+   * Teams marked by dividers in Raid-Helper's comp tool ("Red Team",
+   * "Blue Team"), each with the export's group numbers under it. Only
+   * set when the dividers split the comp into two or more teams that
+   * have raiders.
+   */
+  teams?: ImportTeam[];
 };
+
+export type ImportTeam = { name: string; groups: number[] };
 
 /**
  * Parse a pasted Raid-Helper composition export. Never throws on bad
@@ -1131,6 +1140,25 @@ export function parseRaidHelperExport(text: string): ParsedImport {
   members.sort((a, b) => (a.group || 9) - (b.group || 9) || a.slot - b.slot || a.name.localeCompare(b.name));
   members.forEach((m, i) => { m.id = i + 1; });
 
+  const groups = buildGroups(members);
+
+  const raidTitle = typeof (root as { title?: unknown })?.title === "string"
+    ? ((root as { title: string }).title || undefined)
+    : undefined;
+
+  // Raid-Helper's comp tool says how many groups it was built with
+  // (4 = 20-man, 8 = 40-man) — used to suggest the raid size.
+  const rawCount = Number((root as { groupCount?: unknown })?.groupCount);
+  const usedGroups = Math.max(0, ...members.map(m => m.group));
+  const groupCount = Number.isFinite(rawCount) && rawCount > 0 ? rawCount : usedGroups;
+
+  const teams = readTeams(root, members);
+
+  return { members, groups, raidTitle, warnings, groupCount, ...(teams ? { teams } : {}) };
+}
+
+/** Group grid from members' group/slot numbers (Discord positions kept). */
+function buildGroups(members: PhaseMember[]): PhaseAssignmentData["groups"] {
   const groups = emptyGroups();
   for (const g of GROUP_KEYS) {
     // Declared slots first, slot-less stragglers last — so a missing
@@ -1148,18 +1176,71 @@ export function parseRaidHelperExport(text: string): ParsedImport {
     while (slots.length && slots[slots.length - 1] === 0) slots.pop();
     groups[g] = slots;
   }
+  return groups;
+}
 
-  const raidTitle = typeof (root as { title?: unknown })?.title === "string"
-    ? ((root as { title: string }).title || undefined)
-    : undefined;
+/**
+ * Raid-Helper's comp tool lays out groups and named dividers in one
+ * ordered list (`groups[].position`, `dividers[].position`). A group
+ * belongs to the last divider above it. Groups are numbered by their
+ * order in `groups`, matching each slot's groupNumber.
+ */
+function readTeams(root: unknown, members: PhaseMember[]): ImportTeam[] | undefined {
+  const o = root as { groups?: unknown; dividers?: unknown };
+  if (!Array.isArray(o.groups) || !Array.isArray(o.dividers)) return undefined;
+  const dividers = (o.dividers as Array<{ name?: unknown; position?: unknown }>)
+    .map(d => ({ name: typeof d?.name === "string" ? d.name.trim() : "", position: Number(d?.position) }))
+    .filter(d => d.name && Number.isFinite(d.position))
+    .sort((a, b) => a.position - b.position);
+  if (dividers.length < 2) return undefined;
 
-  // Raid-Helper's comp tool says how many groups it was built with
-  // (4 = 20-man, 8 = 40-man) — used to suggest the raid size.
-  const rawCount = Number((root as { groupCount?: unknown })?.groupCount);
-  const usedGroups = Math.max(0, ...members.map(m => m.group));
-  const groupCount = Number.isFinite(rawCount) && rawCount > 0 ? rawCount : usedGroups;
+  const teams: ImportTeam[] = dividers.map(d => ({ name: d.name.slice(0, 60), groups: [] }));
+  (o.groups as Array<{ position?: unknown }>).forEach((g, i) => {
+    const pos = Number(g?.position);
+    if (!Number.isFinite(pos) || i >= MAX_GROUPS) return;
+    let t = -1;
+    dividers.forEach((d, k) => { if (d.position < pos) t = k; });
+    if (t >= 0) teams[t].groups.push(i + 1);
+  });
+  const used = teams.filter(t => t.groups.some(g => members.some(m => m.group === g)));
+  return used.length >= 2 ? used : undefined;
+}
 
-  return { members, groups, raidTitle, warnings, groupCount };
+/**
+ * One team's slice of a split import, as a stand-alone import: its
+ * groups renumbered from 1 (Blue Team's groups 5-8 become 1-4), member
+ * ids reassigned. Warnings that name raiders outside the team drop out.
+ */
+export function importForTeam(parsed: ParsedImport, team: ImportTeam): ParsedImport {
+  const members = parsed.members
+    .filter(m => team.groups.includes(m.group))
+    .map(m => ({ ...m, group: team.groups.indexOf(m.group) + 1 }));
+  members.forEach((m, i) => { m.id = i + 1; });
+  const others = parsed.members.filter(m => !team.groups.includes(m.group)).map(m => m.name);
+  const mine = new Set(members.map(m => m.name));
+  const TENTATIVE = "Placed in the comp but flagged Tentative/Bench in Raid-Helper: ";
+  const warnings: string[] = [];
+  for (const w of parsed.warnings) {
+    if (/raiders? imported/.test(w) || /still unconfirmed/.test(w)) continue; // recounted below
+    if (w.startsWith(TENTATIVE)) {
+      const names = w.slice(TENTATIVE.length).replace(/\.$/, "").split(", ").filter(n => mine.has(n));
+      if (names.length) warnings.push(`${TENTATIVE}${names.join(", ")}.`);
+      continue;
+    }
+    if (others.some(n => w.includes(`"${n}"`))) continue;
+    warnings.push(w);
+  }
+  const unconfirmed = members.filter(m => !m.confirmed).length;
+  if (unconfirmed > 0) {
+    warnings.push(`${unconfirmed} raider${unconfirmed === 1 ? " is" : "s are"} still unconfirmed in Raid-Helper.`);
+  }
+  return {
+    members,
+    groups: buildGroups(members),
+    raidTitle: team.name,
+    warnings,
+    groupCount: team.groups.length,
+  };
 }
 
 /* ────────────────────────────────────────────────────────────────────

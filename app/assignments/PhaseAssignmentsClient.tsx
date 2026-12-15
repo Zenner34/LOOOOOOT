@@ -9,7 +9,9 @@ import {
   applyRosterEdits,
   emptyPhaseData,
   hydratePhaseData,
+  importForTeam,
   parseRaidHelperExport,
+  type ImportTeam,
   type ParsedImport,
   type PhaseAssignmentData,
 } from "@/lib/raid-helper";
@@ -175,30 +177,40 @@ export default function PhaseAssignmentsClient({
   const charsById = useMemo(() => new Map(characters.map(c => [c.id, c])), [characters]);
   const rosterIds = useMemo(() => characters.map(c => c.id), [characters]);
 
-  async function createRaid(next: RaidMeta, parsed: ParsedImport | null) {
-    const base = { ...emptyPhaseData(), meta: next };
-    const raid: RaidData = parsed
-      ? { ...applyImport(base, parsed, groupCountFor(next.size)), meta: next }
-      : base;
-    const r = await fetch("/api/phase-sheets", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ data: raid }),
-    });
-    if (!r.ok) {
-      const j = await r.json().catch(() => ({}));
-      throw new Error(j.error ?? "Couldn't create the raid.");
+  /** Create one raid, or one per team when a split comp is pasted. */
+  async function createRaids(items: NewRaid[]) {
+    const created: Array<{ slug: string; raid: RaidData }> = [];
+    try {
+      for (const { meta: next, parsed } of items) {
+        const base = { ...emptyPhaseData(), meta: next };
+        const raid: RaidData = parsed
+          ? { ...applyImport(base, parsed, groupCountFor(next.size)), meta: next }
+          : base;
+        const r = await fetch("/api/phase-sheets", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ data: raid }),
+        });
+        if (!r.ok) {
+          const j = await r.json().catch(() => ({}));
+          throw new Error(j.error ?? `Couldn't create ${raidDisplayTitle(next)}.`);
+        }
+        const { slug } = await r.json() as { slug: string };
+        lastSavedRef.current![slug] = JSON.stringify(raid);
+        created.push({ slug, raid });
+      }
+    } finally {
+      // Show whatever was created, even if a later one failed.
+      if (created.length) {
+        setDataBySlug(prev => ({ ...prev, ...Object.fromEntries(created.map(c => [c.slug, c.raid])) }));
+      }
     }
-    const { slug } = await r.json() as { slug: string };
-    lastSavedRef.current![slug] = JSON.stringify(raid);
-    setDataBySlug(prev => ({ ...prev, [slug]: raid }));
-    switchRaid(slug);
+    switchRaid(created[0].slug);
     setModal(null);
-    toast.success(
-      parsed
-        ? `${raidDisplayTitle(next)} created — ${parsed.members.length} raiders imported.`
-        : `${raidDisplayTitle(next)} created.`,
-    );
+    const names = items.map(i => raidDisplayTitle(i.meta));
+    const raiders = items.reduce((n, i) => n + (i.parsed?.members.length ?? 0), 0);
+    const what = names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+    toast.success(raiders ? `${what} created, ${raiders} raiders imported.` : `${what} created.`);
   }
 
   function saveDetails(next: RaidMeta) {
@@ -361,7 +373,7 @@ export default function PhaseAssignmentsClient({
       </div>
 
       {modal === "create" && (
-        <RaidModal mode="create" today={today} onClose={() => setModal(null)} onCreate={createRaid} />
+        <RaidModal mode="create" today={today} onClose={() => setModal(null)} onCreate={createRaids} />
       )}
       {modal === "edit" && meta && (
         <RaidModal mode="edit" today={today} initial={meta} memberGroups={data?.members.map(m => m.group) ?? []} onClose={() => setModal(null)} onSave={saveDetails} />
@@ -691,8 +703,22 @@ function EmptyRoster({ admin, onImport }: { admin: boolean; onImport: () => void
 
 /* ──────────────────────────────────────────────────────────────────── */
 
+type NewRaid = { meta: RaidMeta; parsed: ParsedImport | null };
+
+/** Size a team needs: up to 4 groups is a 20-man, more is a 40-man. */
+function sizeForGroups(n: number): RaidSize {
+  return n > 4 ? 40 : 20;
+}
+
+/** The team whose name the raid's title mentions, else the first. */
+function teamForTitle(teams: ImportTeam[], title: string): number {
+  const t = title.toLowerCase();
+  const i = teams.findIndex(x => t.includes(x.name.toLowerCase()));
+  return i >= 0 ? i : 0;
+}
+
 type RaidModalProps =
-  | { mode: "create"; today: string; onClose: () => void; onCreate: (meta: RaidMeta, parsed: ParsedImport | null) => Promise<void> }
+  | { mode: "create"; today: string; onClose: () => void; onCreate: (items: NewRaid[]) => Promise<void> }
   | { mode: "edit"; today: string; initial: RaidMeta; memberGroups: number[]; onClose: () => void; onSave: (meta: RaidMeta) => void }
   | { mode: "import"; today: string; initial: RaidMeta; existingCount: number; onClose: () => void; onImport: (parsed: ParsedImport) => void };
 
@@ -713,6 +739,8 @@ function RaidModal(props: RaidModalProps) {
   const [date, setDate] = useState(initial?.date ?? defaultRaidDate(20, today));
   const [dateTouched, setDateTouched] = useState(mode !== "create");
   const [text, setText] = useState("");
+  const [splitTeams, setSplitTeams] = useState(true);
+  const [teamIdx, setTeamIdx] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [mounted, setMounted] = useState(false);
   useEffect(() => { setMounted(true); }, []);
@@ -737,39 +765,60 @@ function RaidModal(props: RaidModalProps) {
     }
   }, [text, mode]);
 
+  // A comp split into teams by Raid-Helper dividers (Red Team / Blue
+  // Team): one stand-alone import per team.
+  const teams = parsed.ok?.teams ?? null;
+  const teamImports = useMemo(
+    () => (parsed.ok && teams ? teams.map(t => importForTeam(parsed.ok!, t)) : null),
+    [parsed.ok, teams],
+  );
+  const splitting = mode === "create" && !!teamImports && splitTeams;
+  // Re-import into one raid: which team goes in (defaults to the team
+  // the raid is named after).
+  const pickedTeam = teams ? (teamIdx ?? teamForTitle(teams, initial?.title ?? "")) : 0;
+  const importParsed = mode === "import" && teamImports ? teamImports[Math.min(pickedTeam, teamImports.length - 1)] : parsed.ok;
+
   // A fresh paste suggests the size (from its group count) and title —
   // unless the admin already chose their own.
   useEffect(() => {
     if (mode !== "create" || !parsed.ok) return;
-    const suggested: RaidSize = parsed.ok.groupCount > 4 ? 40 : 20;
+    const suggested: RaidSize = teams && splitTeams
+      ? sizeForGroups(Math.max(...teams.map(t => t.groups.length)))
+      : sizeForGroups(parsed.ok.groupCount);
     if (!sizeTouched) {
       setSize(suggested);
       if (!dateTouched) setDate(defaultRaidDate(suggested, today));
     }
     const t = usefulImportTitle(parsed.ok.raidTitle);
     if (!titleTouched && t) setTitle(t);
-  }, [parsed.ok, mode, sizeTouched, titleTouched, dateTouched, today]);
+  }, [parsed.ok, teams, splitTeams, mode, sizeTouched, titleTouched, dateTouched, today]);
 
   const effectiveSize = mode === "import" ? initial!.size : size;
   const groupCount = groupCountFor(effectiveSize);
-  const outsideGroups = parsed.ok ? parsed.ok.members.filter(m => m.group > groupCount).length : 0;
+  const outsideGroups = splitting ? 0 : importParsed ? importParsed.members.filter(m => m.group > groupCount).length : 0;
   const shrinkingDrops = mode === "edit"
     ? props.memberGroups.filter(g => g > groupCount).length
     : 0;
   const dateOk = isRaidDate(date);
   const canSubmit =
-    mode === "import" ? !!parsed.ok
+    mode === "import" ? !!importParsed
     : mode === "edit" ? dateOk
     : dateOk && !parsed.error;
 
   async function submit() {
     if (!canSubmit || busy) return;
-    const meta: RaidMeta = { title: title.trim().slice(0, 80), date, size };
-    if (props.mode === "import") { props.onImport(parsed.ok!); return; }
+    const meta: RaidMeta = { ...initial, title: title.trim().slice(0, 80), date, size };
+    if (props.mode === "import") { props.onImport(importParsed!); return; }
     if (props.mode === "edit") { props.onSave(meta); return; }
+    const items: NewRaid[] = splitting
+      ? teamImports!.map((p, i) => ({
+          meta: { title: p.raidTitle ?? `Team ${i + 1}`, date, size: sizeForGroups(p.groupCount), seq: i },
+          parsed: p,
+        }))
+      : [{ meta, parsed: parsed.ok }];
     setBusy(true);
     try {
-      await props.onCreate(meta, parsed.ok);
+      await props.onCreate(items);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Couldn't create the raid.");
       setBusy(false);
@@ -778,9 +827,13 @@ function RaidModal(props: RaidModalProps) {
 
   const heading = mode === "create" ? "New raid" : mode === "edit" ? "Edit raid details" : "Import Raid-Helper comp";
   const submitLabel =
-    mode === "create" ? (busy ? "Creating…" : parsed.ok ? `Create raid · ${parsed.ok.members.length} raiders` : "Create raid")
+    mode === "create" ? (
+      busy ? "Creating…"
+      : splitting ? `Create ${teamImports!.length} raids · ${parsed.ok!.members.length} raiders`
+      : parsed.ok ? `Create raid · ${parsed.ok.members.length} raiders`
+      : "Create raid")
     : mode === "edit" ? "Save details"
-    : parsed.ok ? `Import ${parsed.ok.members.length} raiders` : "Import";
+    : importParsed ? `Import ${importParsed.members.length} raiders` : "Import";
 
   if (!mounted) return null;
   return createPortal(
@@ -807,7 +860,8 @@ function RaidModal(props: RaidModalProps) {
 
           <div className="px-5 py-4 space-y-4">
             {mode !== "import" && (
-              <div className="grid grid-cols-1 sm:grid-cols-[auto_1fr_auto] gap-3 items-end">
+              <div className={`grid grid-cols-1 gap-3 items-end ${splitting ? "sm:grid-cols-[auto]" : "sm:grid-cols-[auto_1fr_auto]"}`}>
+                {!splitting && (<>
                 <label className="block">
                   <span className="label">Size</span>
                   <div className="inline-flex rounded-lg border border-white/10 bg-black/30 p-0.5 gap-0.5">
@@ -841,6 +895,7 @@ function RaidModal(props: RaidModalProps) {
                     autoFocus={mode !== "create"}
                   />
                 </label>
+                </>)}
                 <label className="block">
                   <span className="label">Date</span>
                   <input
@@ -875,14 +930,37 @@ function RaidModal(props: RaidModalProps) {
                   className="w-full resize-y rounded-lg border border-white/10 bg-black/30 px-3 py-2 font-mono text-[11px] leading-relaxed text-neutral-200 placeholder:text-neutral-600 outline-none focus:border-white/25"
                 />
                 {parsed.error && <p className="text-sm text-rose-300">{parsed.error}</p>}
-                {parsed.ok && <ImportPreview parsed={parsed.ok} groupCount={groupCount} />}
+                {parsed.ok && teamImports && teams && mode === "create" && (
+                  <TeamSplitChoice
+                    teams={teams}
+                    imports={teamImports}
+                    split={splitTeams}
+                    onSplit={setSplitTeams}
+                  />
+                )}
+                {parsed.ok && teamImports && teams && mode === "import" && (
+                  <TeamPicker
+                    teams={teams}
+                    imports={teamImports}
+                    picked={pickedTeam}
+                    onPick={setTeamIdx}
+                  />
+                )}
+                {splitting
+                  ? teamImports!.map((p, i) => (
+                      <div key={i} className="space-y-2">
+                        <div className="text-sm font-semibold text-neutral-200">{teams![i].name}</div>
+                        <ImportPreview parsed={p} groupCount={p.groupCount} />
+                      </div>
+                    ))
+                  : importParsed && <ImportPreview parsed={importParsed} groupCount={groupCount} />}
                 {outsideGroups > 0 && (
                   <p className="text-[11px] text-amber-300/90">
                     {outsideGroups} raider{outsideGroups === 1 ? " is" : "s are"} in groups {groupCount + 1}-8 — a {effectiveSize}-man has {groupCount} groups, so they&rsquo;ll be on the roster but ungrouped.
                     {mode === "create" && " Switch to 40-man if this is a 40-man comp."}
                   </p>
                 )}
-                {mode === "import" && props.existingCount > 0 && parsed.ok && (
+                {mode === "import" && props.existingCount > 0 && importParsed && (
                   <p className="text-[11px] text-amber-300/90">
                     This raid already has {props.existingCount} raiders — importing WIPES its roster, buffs, cooldowns, and tank rows and rebuilds them from this paste. The raid&rsquo;s name and date stay. Other raids are untouched.
                   </p>
@@ -901,6 +979,87 @@ function RaidModal(props: RaidModalProps) {
       </div>
     </div>,
     document.body,
+  );
+}
+
+/** "This comp has 2 teams" — one raid per team, or keep it as one. */
+function TeamSplitChoice({
+  teams,
+  imports,
+  split,
+  onSplit,
+}: {
+  teams: ImportTeam[];
+  imports: ParsedImport[];
+  split: boolean;
+  onSplit: (v: boolean) => void;
+}) {
+  return (
+    <div className="rounded-lg border border-white/10 bg-white/[0.03] p-3 text-sm">
+      <div className="text-neutral-200">
+        This comp is split into {teams.length} teams:{" "}
+        {teams.map((t, i) => (
+          <span key={t.name}>
+            {i > 0 && (i === teams.length - 1 ? " and " : ", ")}
+            <span className="font-semibold">{t.name}</span>{" "}
+            <span className="text-neutral-500">({imports[i].members.length} raiders)</span>
+          </span>
+        ))}
+        .
+      </div>
+      <div className="mt-2 inline-flex rounded-lg border border-white/10 bg-black/30 p-0.5 gap-0.5">
+        {[true, false].map(v => (
+          <button
+            key={String(v)}
+            type="button"
+            onClick={() => onSplit(v)}
+            className={`rounded-md px-3 py-1 text-xs font-semibold transition ${
+              split === v ? "bg-white/10 text-white" : "text-neutral-400 hover:text-neutral-100"
+            }`}
+          >
+            {v ? `Create ${teams.length} raids, one per team` : "Keep as one raid"}
+          </button>
+        ))}
+      </div>
+      {split && (
+        <p className="mt-2 text-[11px] text-neutral-500">
+          Each team gets its own tab on this date, named after the team.
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** Re-importing a split comp into one raid: pick the team. */
+function TeamPicker({
+  teams,
+  imports,
+  picked,
+  onPick,
+}: {
+  teams: ImportTeam[];
+  imports: ParsedImport[];
+  picked: number;
+  onPick: (i: number) => void;
+}) {
+  return (
+    <div className="rounded-lg border border-white/10 bg-white/[0.03] p-3 text-sm">
+      <div className="text-neutral-200">This comp has {teams.length} teams. Import which one into this raid?</div>
+      <div className="mt-2 inline-flex flex-wrap rounded-lg border border-white/10 bg-black/30 p-0.5 gap-0.5">
+        {teams.map((t, i) => (
+          <button
+            key={t.name}
+            type="button"
+            onClick={() => onPick(i)}
+            className={`rounded-md px-3 py-1 text-xs font-semibold transition ${
+              picked === i ? "bg-white/10 text-white" : "text-neutral-400 hover:text-neutral-100"
+            }`}
+          >
+            {t.name} <span className="font-normal text-neutral-500">({imports[i].members.length})</span>
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }
 
